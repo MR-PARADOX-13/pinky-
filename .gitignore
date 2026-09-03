@@ -1,0 +1,96 @@
+# ============================================================
+# Pinky Hybrid Voice Agent
+# ============================================================
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+*.pem
+*.key
+*.secret
+secrets/
+credentials/
+credentials.json
+service-account.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+.kokoro-intel-venv/
+
+# Logs
+logs/
+*.log
+
+# Generated audio
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.m4a
+
+# Databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Runtime/generated data
+data/screenshots/
+data/recordings/
+data/tmp/
+data/downloads/
+data/papers/
+data/cache/
+
+# AI model binaries
+*.onnx
+*.onnx.data
+*.bin
+*.pt
+*.pth
+*.safetensors
+*.gguf
+*.ggml
+
+# Model directories
+models/kokoro-82m-int8-ov/
+models_data/
+
+# Temporary files
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+
+# IDE
+.vscode/
+.idea/
+*.code-workspace
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Historical development files
+archive/
+
+# Generated exports
+*.zip
+*.tar
+*.tar.gz
