@@ -46,3 +46,28 @@ def test_memory():
         ]
         == "hello"
     )
+
+
+def test_linux_tool_never_uses_a_shell(monkeypatch):
+
+    from tools.linux import LinuxTool
+
+    tool = LinuxTool()
+
+    # Confirmation is triggered by "rm"; approve it to prove the shell can't run it anyway.
+    monkeypatch.setattr(tool.permissions, "confirm", lambda description: True)
+
+    assert tool.run("echo hi; rm -rf ~") == "hi; rm -rf ~"
+    assert tool.run("echo $(whoami)") == "$(whoami)"
+
+
+def test_linux_tool_blocks_code_execution():
+
+    from tools.linux import LinuxTool
+
+    tool = LinuxTool()
+
+    assert "disabled" in tool.run("python3 -c 'print(1)'")
+    assert "disabled" in tool.run("find . -exec true ;")
+    assert "disabled" in tool.run("find . -delete")
+    assert "disabled" in tool.run("ls; whoami")

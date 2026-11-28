@@ -33,12 +33,16 @@ class LinuxTool:
         "tail",
         "find",
         "grep",
-        "git",
-        "python",
-        "python3",
-        "pip",
-        "uv",
         "ollama",
+    }
+
+    # Arguments that make an otherwise safe command run or delete things.
+    BLOCKED_ARGS = {
+        "-exec",
+        "-execdir",
+        "-ok",
+        "-okdir",
+        "-delete",
     }
 
     def __init__(self):
@@ -83,6 +87,16 @@ class LinuxTool:
             )
 
         if (
+            not ALLOW_SHELL
+            and self.BLOCKED_ARGS.intersection(parts)
+        ):
+
+            return (
+                "That command option "
+                "is disabled."
+            )
+
+        if (
             self.permissions
             .requires_confirmation(
                 command
@@ -99,9 +113,9 @@ class LinuxTool:
 
         try:
 
+            # No shell: ; | && $( ) are passed as literal arguments, never interpreted.
             result = subprocess.run(
-                command,
-                shell=True,
+                parts,
                 capture_output=True,
                 text=True,
                 timeout=30,

@@ -1,11 +1,12 @@
-from faster_whisper import (
-    WhisperModel,
-)
-
 from config import (
     WHISPER_MODEL,
     WHISPER_DEVICE,
     WHISPER_COMPUTE_TYPE,
+    WHISPER_LANGUAGE,
+)
+
+from flow.stt.faster_whisper import (
+    FasterWhisperSTT,
 )
 
 
@@ -14,13 +15,15 @@ class SpeechToText:
     def __init__(self):
 
         print(
-            "📝 Loading Faster-Whisper..."
+            f"📝 Loading Faster-Whisper "
+            f"({WHISPER_MODEL})..."
         )
 
-        self.model = WhisperModel(
-            WHISPER_MODEL,
+        self.engine = FasterWhisperSTT(
+            model=WHISPER_MODEL,
             device=WHISPER_DEVICE,
             compute_type=WHISPER_COMPUTE_TYPE,
+            language=WHISPER_LANGUAGE,
         )
 
         print(
@@ -28,23 +31,4 @@ class SpeechToText:
         )
 
     def transcribe(self, audio):
-
-        if audio is None:
-            return ""
-
-        segments, info = (
-            self.model.transcribe(
-                audio,
-                beam_size=5,
-                vad_filter=True,
-                condition_on_previous_text=False,
-            )
-        )
-
-        text = " ".join(
-            segment.text.strip()
-            for segment in segments
-            if segment.text.strip()
-        )
-
-        return text.strip()
+        return self.engine.transcribe(audio)

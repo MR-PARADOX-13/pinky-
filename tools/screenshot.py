@@ -22,6 +22,11 @@ class ScreenshotTool:
             / filename
         )
 
+        path.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
         commands = [
             [
                 "gnome-screenshot",

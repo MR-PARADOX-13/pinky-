@@ -15,7 +15,7 @@ echo
 # ------------------------------------------------------------
 
 [[ -f main.py ]] || { echo "❌ main.py not found"; exit 1; }
-[[ -f requirements.txt ]] || { echo "❌ requirements.txt not found"; exit 1; }
+[[ -f pyproject.toml ]] || { echo "❌ pyproject.toml not found"; exit 1; }
 
 # ------------------------------------------------------------
 # 2. Create archive directories

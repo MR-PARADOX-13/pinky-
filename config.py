@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 try:
     from dotenv import load_dotenv
@@ -11,6 +12,17 @@ APP_NAME = "Pinky"
 VERSION = "3.0.0"
 
 # ------------------------------------------------------------
+# PATHS
+# ------------------------------------------------------------
+
+# shortcut: repo-relative paths (existing memory/pinky.db lives here); move to XDG with migration in the snap phase.
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+DOCUMENTS_DIR = DATA_DIR / "documents"
+SCREENSHOTS_DIR = DATA_DIR / "screenshots"
+MEMORY_DIR = BASE_DIR / "memory"
+
+# ------------------------------------------------------------
 # AUDIO
 # ------------------------------------------------------------
 
@@ -19,6 +31,17 @@ CHANNELS = 1
 CHUNK_SIZE = 512
 MIN_RECORDING_SECONDS = 0.3
 
+# Microphone: unset = system default; otherwise an index or a name substring from `python -m flow.audio.devices`.
+INPUT_DEVICE = os.getenv("PINKY_INPUT_DEVICE") or None
+
+# Hard limit so the microphone is never left open.
+MAX_RECORDING_SECONDS = 120
+
+# Voice activity detection (Silero, bundled with faster-whisper).
+VAD_THRESHOLD = 0.5
+# Padding kept around speech so first/last words aren't clipped.
+VAD_SPEECH_PAD_MS = 300
+
 # ------------------------------------------------------------
 # SPEECH TO TEXT
 # ------------------------------------------------------------
@@ -26,6 +49,8 @@ MIN_RECORDING_SECONDS = 0.3
 WHISPER_MODEL = "base"
 WHISPER_DEVICE = "cpu"
 WHISPER_COMPUTE_TYPE = "int8"
+# Pinned instead of auto-detected: detection on short clips picks wrong languages. None = auto.
+WHISPER_LANGUAGE = "en"
 
 # ------------------------------------------------------------
 # TEXT TO SPEECH
@@ -66,6 +91,12 @@ MEMORY_ENABLED = True
 # ------------------------------------------------------------
 
 REQUIRE_CONFIRMATION = True
+
+# Allow Linux commands outside LinuxTool.SAFE_COMMANDS. Off unless ALLOW_SHELL=true in .env.
+ALLOW_SHELL = os.getenv("ALLOW_SHELL", "false").strip().lower() == "true"
+
+# Maximum characters kept from a single fetched web page.
+WEB_READER_MAX_CHARS = 12000
 
 # Maximum amount of search text passed to the LLM.
 MAX_WEB_CONTEXT_CHARS = 12000

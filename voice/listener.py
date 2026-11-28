@@ -1,50 +1,46 @@
-import queue
-
-import numpy as np
-import sounddevice as sd
-
 from config import (
     SAMPLE_RATE,
     CHANNELS,
     CHUNK_SIZE,
+    INPUT_DEVICE,
+    MAX_RECORDING_SECONDS,
+    VAD_THRESHOLD,
+    VAD_SPEECH_PAD_MS,
+)
+
+from flow.audio.capture import (
+    AudioCapture,
+    MicrophoneError,
+)
+
+from flow.audio.vad import (
+    trim_silence,
 )
 
 
 class VoiceListener:
+    """Terminal push-to-talk for the Pinky agent: ENTER to start, ENTER to stop."""
 
     def __init__(self):
-        self.recording = False
-        self.audio_queue = queue.Queue()
+        self.capture = AudioCapture(
+            device=INPUT_DEVICE,
+            sample_rate=SAMPLE_RATE,
+            channels=CHANNELS,
+            blocksize=CHUNK_SIZE,
+            max_seconds=MAX_RECORDING_SECONDS,
+        )
 
-    def _callback(
-        self,
-        indata,
-        frames,
-        time_info,
-        status,
-    ):
-        if status:
-            print(
-                f"🎤 Microphone: {status}"
-            )
-
-        if self.recording:
-            self.audio_queue.put(
-                indata.copy()
-            )
-
-    def _clear_queue(self):
-        while not self.audio_queue.empty():
-            try:
-                self.audio_queue.get_nowait()
-            except queue.Empty:
-                break
+    @property
+    def recording(self):
+        return self.capture.recording
 
     def record(self):
 
-        self._clear_queue()
-
-        self.recording = True
+        try:
+            self.capture.start()
+        except MicrophoneError as error:
+            print(f"🎤 {error}")
+            return None
 
         print("")
         print("🎤 PINKY LISTENING...")
@@ -52,50 +48,33 @@ class VoiceListener:
         print("Press ENTER to stop.")
 
         try:
-
-            with sd.InputStream(
-                samplerate=SAMPLE_RATE,
-                channels=CHANNELS,
-                dtype="float32",
-                blocksize=CHUNK_SIZE,
-                callback=self._callback,
-            ):
-                input()
-
+            input()
         finally:
-            self.recording = False
+            audio = self.capture.stop()
 
-        chunks = []
+        reason = self.capture.stop_reason
 
-        while not self.audio_queue.empty():
+        if reason == AudioCapture.MAX_DURATION:
+            print(
+                f"⚠️ Recording stopped at the "
+                f"{MAX_RECORDING_SECONDS}s limit."
+            )
 
-            try:
-                chunk = (
-                    self.audio_queue
-                    .get_nowait()
-                )
-
-                chunks.append(
-                    np.squeeze(chunk)
-                )
-
-            except queue.Empty:
-                break
-
-        if not chunks:
-            return None
-
-        return np.concatenate(
-            chunks
-        )
-
-    @staticmethod
-    def duration(audio):
+        elif reason == AudioCapture.DISCONNECTED:
+            print(
+                "⚠️ Microphone stopped sending audio "
+                "(disconnected?). Using what was recorded."
+            )
 
         if audio is None:
-            return 0.0
+            return None
 
-        return (
-            len(audio)
-            / SAMPLE_RATE
+        # None when nobody spoke, so Whisper never transcribes pure noise.
+        return trim_silence(
+            audio,
+            threshold=VAD_THRESHOLD,
+            pad_ms=VAD_SPEECH_PAD_MS,
         )
+
+    def duration(self, audio):
+        return self.capture.duration(audio)

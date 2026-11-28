@@ -23,6 +23,7 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+*.egg-info/
 .coverage
 htmlcov/
 
@@ -39,6 +40,7 @@ logs/
 
 # Generated audio
 *.wav
+!tests/fixtures/*.wav
 *.mp3
 *.flac
 *.ogg
@@ -68,7 +70,7 @@ data/cache/
 *.ggml
 
 # Model directories
-models/kokoro-82m-int8-ov/
+models/kokoro-82m-int8-ov
 models_data/
 
 # Temporary files
@@ -94,3 +96,6 @@ archive/
 *.zip
 *.tar
 *.tar.gz
+
+# Benchmark outputs (summaries go in docs/BENCHMARKS.md)
+benchmarks/results/
