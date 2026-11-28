@@ -50,6 +50,15 @@ def test_apply_replacements_is_whole_word_only():
     assert result == "Viscoflower is not WhisperFlow"
 
 
+def test_apply_replacements_whisperflow_variants():
+    """Real hallucinations observed live: 'I am building you as an
+    alternative for restore flow'/'booster flow' instead of WhisperFlow."""
+    for variant in ["booster flow", "restore flow", "whisper flow", "vista flow"]:
+        text = f"an alternative for {variant} in the Linux environment"
+        result = apply_replacements(text, DEFAULT_REPLACEMENTS)
+        assert result == "an alternative for WhisperFlow in the Linux environment"
+
+
 def test_apply_replacements_longest_phrase_first():
     text = "rajivan the university"
     result = apply_replacements(

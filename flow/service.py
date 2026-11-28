@@ -23,6 +23,7 @@ from dbus.mainloop.glib import DBusGMainLoop, threads_init
 from gi.repository import GLib
 
 from flow.controller import FlowController, State
+from flow.insert import get_inserter
 
 
 class FlowService(Object):
@@ -49,6 +50,7 @@ class FlowService(Object):
             on_transcript=self._on_transcript,
         )
         self._state = State.IDLE
+        self._inserter = None  # lazy: constructed on first transcript
 
         # Event loop
         self._loop: Optional[GLib.MainLoop] = None
@@ -159,8 +161,21 @@ class FlowService(Object):
         self.Error(message)
 
     def _on_transcript(self, text: str):
-        """Transcription ready."""
+        """Transcription ready: insert it, then signal regardless of
+        whether insertion succeeded - TranscriptReady always carries the
+        real transcript so a listening client/log has it either way."""
         self.TranscriptReady(text)
+
+        try:
+            if self._inserter is None:
+                self._inserter = get_inserter()
+
+            success = self._inserter.insert(text)
+            method_name = type(self._inserter).__name__
+            status = "inserted" if success else "insertion failed, see above"
+            print(f"[{method_name}] {status}: {text!r}", file=sys.stderr)
+        except Exception as error:
+            print(f"No insertion method available ({error}): {text!r}", file=sys.stderr)
 
     # ============================================================
     # Main Loop

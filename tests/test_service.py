@@ -146,12 +146,79 @@ def test_service_transcript_callback():
     """TranscriptReady signal emitted when transcription ready."""
     with patch("flow.service.dbus.SessionBus"):
         with patch("flow.service.dbus.service.BusName"):
-            service = FlowService()
-            service.TranscriptReady = Mock()
+            with patch("flow.service.get_inserter") as mock_get_inserter:
+                mock_get_inserter.return_value = MagicMock(insert=Mock(return_value=True))
 
-            service._on_transcript("hello world")
+                service = FlowService()
+                service.TranscriptReady = Mock()
 
-            service.TranscriptReady.assert_called_once_with("hello world")
+                service._on_transcript("hello world")
+
+                service.TranscriptReady.assert_called_once_with("hello world")
+
+
+def test_service_transcript_callback_inserts_the_text():
+    """_on_transcript must actually call the inserter, not just signal -
+    this is the real pipeline wiring, not the manual demo in
+    flow/__main__.py."""
+    with patch("flow.service.dbus.SessionBus"):
+        with patch("flow.service.dbus.service.BusName"):
+            with patch("flow.service.get_inserter") as mock_get_inserter:
+                mock_inserter = MagicMock(insert=Mock(return_value=True))
+                mock_get_inserter.return_value = mock_inserter
+
+                service = FlowService()
+                service.TranscriptReady = Mock()
+
+                service._on_transcript("hello world")
+
+                mock_inserter.insert.assert_called_once_with("hello world")
+
+
+def test_service_transcript_callback_constructs_inserter_lazily_once():
+    """get_inserter() should be called at most once, not per transcript."""
+    with patch("flow.service.dbus.SessionBus"):
+        with patch("flow.service.dbus.service.BusName"):
+            with patch("flow.service.get_inserter") as mock_get_inserter:
+                mock_get_inserter.return_value = MagicMock(insert=Mock(return_value=True))
+
+                service = FlowService()
+                service.TranscriptReady = Mock()
+
+                service._on_transcript("first")
+                service._on_transcript("second")
+
+                mock_get_inserter.assert_called_once()
+
+
+def test_service_transcript_callback_never_raises_when_no_inserter_available():
+    """If no insertion method exists at all (get_inserter() raises),
+    _on_transcript must not raise - the signal still fired with the real
+    text, which is what matters if insertion genuinely can't happen."""
+    with patch("flow.service.dbus.SessionBus"):
+        with patch("flow.service.dbus.service.BusName"):
+            with patch("flow.service.get_inserter", side_effect=RuntimeError("no method")):
+                service = FlowService()
+                service.TranscriptReady = Mock()
+
+                service._on_transcript("hello world")  # must not raise
+
+                service.TranscriptReady.assert_called_once_with("hello world")
+
+
+def test_service_transcript_callback_survives_insertion_failure():
+    """insert() returning False (not raising) must not crash the callback."""
+    with patch("flow.service.dbus.SessionBus"):
+        with patch("flow.service.dbus.service.BusName"):
+            with patch("flow.service.get_inserter") as mock_get_inserter:
+                mock_get_inserter.return_value = MagicMock(insert=Mock(return_value=False))
+
+                service = FlowService()
+                service.TranscriptReady = Mock()
+
+                service._on_transcript("hello world")  # must not raise
+
+                service.TranscriptReady.assert_called_once_with("hello world")
 
 
 def test_service_set_property_raises():

@@ -14,6 +14,10 @@ from pathlib import Path
 DEFAULT_REPLACEMENTS = {
     "viscoflow": "WhisperFlow",
     "rajivan": "Rajiv Gandhi",
+    "booster flow": "WhisperFlow",
+    "restore flow": "WhisperFlow",
+    "whisper flow": "WhisperFlow",
+    "vista flow": "WhisperFlow",
 }
 
 # Evidence-based (see docs/BENCHMARKS.md "fuzzy vocabulary correction"):
