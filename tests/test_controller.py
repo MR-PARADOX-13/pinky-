@@ -1,0 +1,212 @@
+"""Tests for FlowController state machine."""
+
+import numpy as np
+from unittest.mock import Mock, patch, MagicMock
+
+from flow.controller import FlowController, State
+from flow.audio.capture import MicrophoneError
+
+
+def test_controller_starts_in_idle():
+    controller = FlowController()
+    assert controller.state == State.IDLE
+
+
+def test_controller_state_changed_callback():
+    changes = []
+    controller = FlowController(
+        on_state_changed=lambda old, new: changes.append((old, new))
+    )
+
+    with patch("flow.controller.AudioCapture") as mock_capture_class:
+        mock_capture = MagicMock()
+        mock_capture_class.return_value = mock_capture
+
+        controller.start()
+        assert (State.IDLE, State.RECORDING) in changes
+
+
+def test_start_transitions_idle_to_recording():
+    controller = FlowController()
+
+    with patch("flow.controller.AudioCapture") as mock_capture_class:
+        mock_capture = MagicMock()
+        mock_capture_class.return_value = mock_capture
+
+        result = controller.start()
+        assert result is True
+        assert controller.state == State.RECORDING
+
+
+def test_start_fails_if_already_recording():
+    controller = FlowController()
+    errors = []
+    controller.on_error = lambda msg: errors.append(msg)
+
+    with patch("flow.controller.AudioCapture") as mock_capture_class:
+        mock_capture = MagicMock()
+        mock_capture_class.return_value = mock_capture
+
+        controller.start()
+        result = controller.start()
+
+        assert result is False
+        assert "already recording" in errors[0].lower()
+
+
+def test_start_handles_mic_error():
+    controller = FlowController()
+    errors = []
+    controller.on_error = lambda msg: errors.append(msg)
+
+    with patch("flow.controller.AudioCapture") as mock_capture_class:
+        mock_capture_class.side_effect = MicrophoneError("No mic")
+
+        result = controller.start()
+
+        assert result is False
+        assert controller.state == State.IDLE
+        assert "Mic error" in errors[0]
+
+
+def test_stop_transitions_recording_to_processing():
+    controller = FlowController()
+
+    with patch("flow.controller.AudioCapture") as mock_capture_class:
+        with patch("flow.controller.FasterWhisperSTT") as mock_stt_class:
+            mock_capture = MagicMock()
+            mock_stt = MagicMock()
+            mock_stt.transcribe.return_value = {"text": "hello"}
+
+            mock_capture_class.return_value = mock_capture
+            mock_stt_class.return_value = mock_stt
+
+            # Fake audio: some silence + speech
+            fake_audio = np.concatenate([
+                np.zeros(16000, dtype=np.float32),  # 1s silence
+                np.random.normal(0, 0.1, 16000).astype(np.float32),  # 1s speech
+            ])
+            mock_capture.stop.return_value = fake_audio
+
+            controller.start()
+            with patch("flow.controller.trim_silence") as mock_trim:
+                mock_trim.return_value = fake_audio[16000:]
+                result = controller.stop()
+
+            assert result is True
+            assert controller.state == State.INSERTING
+            mock_capture.stop.assert_called_once()
+
+
+def test_stop_fails_if_not_recording():
+    controller = FlowController()
+    result = controller.stop()
+    assert result is False
+
+
+def test_stop_handles_no_speech():
+    controller = FlowController()
+    errors = []
+    controller.on_error = lambda msg: errors.append(msg)
+
+    with patch("flow.controller.AudioCapture") as mock_capture_class:
+        with patch("flow.controller.trim_silence") as mock_trim:
+            mock_capture = MagicMock()
+            mock_capture_class.return_value = mock_capture
+            mock_capture.stop.return_value = np.zeros(1000, dtype=np.float32)
+            mock_trim.return_value = None  # No speech detected
+
+            controller.start()
+            result = controller.stop()
+
+            assert result is False
+            assert controller.state == State.IDLE
+            assert "No speech" in errors[0]
+
+
+def test_cancel_from_recording():
+    controller = FlowController()
+
+    with patch("flow.controller.AudioCapture") as mock_capture_class:
+        mock_capture = MagicMock()
+        mock_capture_class.return_value = mock_capture
+
+        controller.start()
+        assert controller.state == State.RECORDING
+
+        result = controller.cancel()
+
+        assert result is True
+        assert controller.state == State.IDLE
+        mock_capture.cancel.assert_called_once()
+
+
+def test_cancel_fails_if_idle():
+    controller = FlowController()
+    result = controller.cancel()
+    assert result is False
+
+
+def test_toggle_starts_when_idle():
+    controller = FlowController()
+
+    with patch("flow.controller.AudioCapture") as mock_capture_class:
+        mock_capture = MagicMock()
+        mock_capture_class.return_value = mock_capture
+
+        result = controller.toggle()
+
+        assert result is True
+        assert controller.state == State.RECORDING
+
+
+def test_toggle_stops_when_recording():
+    controller = FlowController()
+
+    with patch("flow.controller.AudioCapture") as mock_capture_class:
+        with patch("flow.controller.FasterWhisperSTT") as mock_stt_class:
+            mock_capture = MagicMock()
+            mock_stt = MagicMock()
+            mock_stt.transcribe.return_value = {"text": "hello"}
+
+            mock_capture_class.return_value = mock_capture
+            mock_stt_class.return_value = mock_stt
+
+            fake_audio = np.random.normal(0, 0.1, 16000).astype(np.float32)
+            mock_capture.stop.return_value = fake_audio
+
+            controller.start()
+
+            with patch("flow.controller.trim_silence") as mock_trim:
+                mock_trim.return_value = fake_audio
+                result = controller.toggle()
+
+            assert result is True
+            assert controller.state == State.INSERTING
+
+
+def test_transcript_callback():
+    transcripts = []
+    controller = FlowController(
+        on_transcript=lambda text: transcripts.append(text)
+    )
+
+    with patch("flow.controller.AudioCapture") as mock_capture_class:
+        with patch("flow.controller.FasterWhisperSTT") as mock_stt_class:
+            mock_capture = MagicMock()
+            mock_stt = MagicMock()
+            mock_stt.transcribe.return_value = {"text": "hello world"}
+
+            mock_capture_class.return_value = mock_capture
+            mock_stt_class.return_value = mock_stt
+
+            fake_audio = np.random.normal(0, 0.1, 16000).astype(np.float32)
+            mock_capture.stop.return_value = fake_audio
+
+            controller.start()
+
+            with patch("flow.controller.trim_silence") as mock_trim:
+                mock_trim.return_value = fake_audio
+                controller.stop()
+
+            assert "hello world" in transcripts

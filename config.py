@@ -42,6 +42,13 @@ VAD_THRESHOLD = 0.5
 # Padding kept around speech so first/last words aren't clipped.
 VAD_SPEECH_PAD_MS = 300
 
+# Controller endpointing: silence duration after speech detected before auto-stop.
+# Manual stop (hotkey) always takes precedence; this only matters if not using hotkey.
+# None = never auto-stop on silence (full manual control).
+ENDPOINTING_SILENCE_AFTER_SPEECH = 1.0
+# Never timeout if user stays silent without speaking (full manual control).
+NO_SPEECH_TIMEOUT = None
+
 # ------------------------------------------------------------
 # SPEECH TO TEXT
 # ------------------------------------------------------------
