@@ -41,14 +41,23 @@ class HotkeyManager:
         return None
 
 
-def get_hotkey_manager() -> HotkeyManager:
-    """Get the best available hotkey manager for this desktop environment."""
-    # Try portal first
-    try:
-        from flow.hotkeys.portal import PortalHotkeyManager
-        return PortalHotkeyManager()
-    except ImportError:
-        pass
+def get_hotkey_manager(prefer_portal: bool = True) -> HotkeyManager:
+    """Get the best available hotkey manager for this desktop environment.
+
+    prefer_portal=False skips the portal attempt entirely (see
+    config.HOTKEY_ENABLE_PORTAL - confirmed live that this GNOME
+    version's GlobalShortcuts backend ignores the preferred trigger and
+    silently binds Ctrl+D, which conflicts with terminal EOF) and goes
+    straight to the CLI fallback, which only prints instructions - the
+    real binding then comes entirely from
+    scripts/flow/install-hotkey-fallback.sh's gsettings custom shortcut.
+    """
+    if prefer_portal:
+        try:
+            from flow.hotkeys.portal import PortalHotkeyManager
+            return PortalHotkeyManager()
+        except ImportError:
+            pass
 
     # Fallback: CLI-only (user must bind hotkey to `pinky-flow toggle`)
     from flow.hotkeys.cli import CLIHotkeyManager

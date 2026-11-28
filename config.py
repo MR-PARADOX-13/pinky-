@@ -97,6 +97,31 @@ HOTKEY_DEBOUNCE_SECONDS = 0.3
 # The user can rebind it in GNOME Settings -> Keyboard -> Shortcuts.
 HOTKEY_DEFAULT_TRIGGER = "<Super><Alt>d"
 
+# Off by default on this machine: confirmed live that this GNOME
+# version's GlobalShortcuts portal backend ignores HOTKEY_DEFAULT_TRIGGER
+# and silently binds Ctrl+D instead, which conflicts with terminal EOF
+# (Ctrl+D closes shells/REPLs). With this False, the service skips the
+# portal entirely and the real hotkey comes only from the gsettings
+# custom shortcut installed by scripts/flow/install-hotkey-fallback.sh
+# (bound to HOTKEY_DEFAULT_TRIGGER there, and it DOES honor that key).
+#
+# To remove an existing Ctrl+D portal binding: restarting the service
+# (`systemctl --user restart pinky-flow.service`) closes its old
+# GlobalShortcuts session, which releases that session's shortcuts
+# automatically - this is also what happens the first time you restart
+# after flipping this flag to False. If a binding ever survives that
+# (shouldn't, per the portal spec, but GNOME's GlobalShortcuts support
+# is new enough to have rough edges - see the CreateSession crash fixed
+# in flow/hotkeys/portal.py), the only broader reset is restarting the
+# portal backends themselves: `systemctl --user restart
+# xdg-desktop-portal xdg-desktop-portal-gnome` (drops every app's
+# portal sessions, not just this one).
+#
+# Flip back to True only after confirming on this machine that
+# BindShortcuts honors a trigger that doesn't collide with something
+# like terminal EOF.
+HOTKEY_ENABLE_PORTAL = False
+
 # Written by the running service after it registers (or fails to) a
 # hotkey, so `pinky-flow diagnose` - a separate, possibly offline
 # process - can report the real trigger without a D-Bus round trip.

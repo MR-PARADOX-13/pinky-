@@ -23,7 +23,7 @@ from dbus.service import Object, method, signal as dbus_signal
 from dbus.mainloop.glib import DBusGMainLoop, threads_init
 from gi.repository import GLib
 
-from config import HOTKEY_DEBOUNCE_SECONDS
+from config import HOTKEY_DEBOUNCE_SECONDS, HOTKEY_ENABLE_PORTAL
 from flow.controller import FlowController, State
 from flow.insert.clipboard import ClipboardInserter
 from flow.hotkeys import get_hotkey_manager
@@ -108,7 +108,7 @@ class FlowService(Object):
             "(see scripts/flow/install-hotkey-fallback.sh)"
         )
         try:
-            self._hotkey_manager = hotkey_manager or get_hotkey_manager()
+            self._hotkey_manager = hotkey_manager or get_hotkey_manager(prefer_portal=HOTKEY_ENABLE_PORTAL)
             ok = self._hotkey_manager.register("toggle", self._on_hotkey_toggle)
             trigger = self._hotkey_manager.trigger_name if ok else "none"
             bound_key = self._hotkey_manager.describe("toggle") if ok else None

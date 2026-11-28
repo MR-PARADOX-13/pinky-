@@ -5,7 +5,7 @@ PartOf=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=%h/pinky-/.venv/bin/pinky-flow-service
+ExecStart=__PINKY_FLOW_SERVICE_BIN__
 Restart=on-failure
 RestartSec=2
 

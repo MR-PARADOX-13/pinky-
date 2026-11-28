@@ -2,6 +2,7 @@
 
 from unittest.mock import Mock, patch, MagicMock
 
+from flow.hotkeys import get_hotkey_manager
 from flow.hotkeys.cli import CLIHotkeyManager
 from flow.hotkeys.portal import PortalHotkeyManager
 
@@ -105,6 +106,18 @@ def test_portal_register_app_id_failure_is_never_fatal():
 
     with patch("dbus.Interface", side_effect=RuntimeError("no registry portal")):
         manager._register_app_id(bad_obj)  # must not raise
+
+
+def test_get_hotkey_manager_skips_portal_when_not_preferred():
+    """config.HOTKEY_ENABLE_PORTAL=False must route here: the portal
+    binds Ctrl+D on this machine regardless of preferred_trigger, which
+    conflicts with terminal EOF - prefer_portal=False must not even
+    attempt a portal connection."""
+    with patch("flow.hotkeys.portal.PortalHotkeyManager") as mock_portal_class:
+        manager = get_hotkey_manager(prefer_portal=False)
+
+        mock_portal_class.assert_not_called()
+        assert isinstance(manager, CLIHotkeyManager)
 
 
 # Integration tests: get_hotkey_manager() logic (requires portal setup)
