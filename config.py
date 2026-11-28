@@ -88,6 +88,25 @@ PIPER_VOICE = "en_US-amy-medium"
 OLLAMA_MODEL = "gemma4:latest"
 
 # ------------------------------------------------------------
+# DICTATION: SMART CLEANUP (Mode 2, optional)
+# ------------------------------------------------------------
+
+# OFF by default: an explicit, narrow exception to "no LLM in the
+# dictation pipeline" (see flow/text/smart.py's module docstring for why).
+# Never required - falls back silently to the deterministic result if
+# Ollama isn't running, the model below isn't pulled, it times out, or its
+# output fails the guard.
+SMART_CLEANUP_ENABLED = False
+
+# Deliberately NOT OLLAMA_MODEL: that's sized for full assistant chat.
+# This needs to answer well within SMART_CLEANUP_TIMEOUT, so pick something
+# small, e.g. `ollama pull qwen2.5:1.5b` or `gemma2:2b`. Pull it yourself -
+# Pinky never pulls models automatically.
+SMART_CLEANUP_MODEL = "qwen2.5:1.5b"
+SMART_CLEANUP_HOST = "http://127.0.0.1:11434"
+SMART_CLEANUP_TIMEOUT = 4.0
+
+# ------------------------------------------------------------
 # ONLINE MODEL
 # ------------------------------------------------------------
 

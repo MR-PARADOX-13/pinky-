@@ -7,6 +7,7 @@ Watchdog: 120s hard limit on recording (built into AudioCapture).
 Endpointer: manual stop (no auto-timeout on silence by default).
 """
 
+import sys
 from enum import Enum
 from typing import Optional, Callable
 
@@ -27,6 +28,10 @@ from config import (
     VOCABULARY_PATH,
     REPLACEMENTS_PATH,
     FUZZY_MATCH_THRESHOLD,
+    SMART_CLEANUP_ENABLED,
+    SMART_CLEANUP_MODEL,
+    SMART_CLEANUP_HOST,
+    SMART_CLEANUP_TIMEOUT,
 )
 
 from flow.audio.capture import AudioCapture, MicrophoneError
@@ -74,6 +79,7 @@ class FlowController:
         self._vocabulary_list = load_vocabulary_list(VOCABULARY_PATH)
         self._vocabulary = " ".join(self._vocabulary_list)
         self._replacements = load_replacements(REPLACEMENTS_PATH)
+        self._smart_cleanup = None  # lazy: only constructed if enabled and used
 
     def _set_state(self, new_state: State):
         """Transition to new state and notify listeners."""
@@ -177,6 +183,8 @@ class FlowController:
             text = apply_replacements(text, self._replacements)
             if FUZZY_MATCH_THRESHOLD is not None:
                 text = fuzzy_correct(text, self._vocabulary_list, threshold=FUZZY_MATCH_THRESHOLD)
+            if SMART_CLEANUP_ENABLED:
+                text = self._smart_clean(text)
             self._set_state(State.INSERTING)
             self.on_transcript(text)
             return text
@@ -184,3 +192,21 @@ class FlowController:
             self.on_error(f"Transcription error: {e}")
             self._set_state(State.IDLE)
             return None
+
+    def _smart_clean(self, text):
+        """Mode 2 (flow/text/smart.py): optional, off by default. Any
+        failure already falls back to `text` unchanged inside clean()
+        itself, so this is just construction - never let a problem here
+        break transcription, which is why this is wrapped again."""
+        try:
+            if self._smart_cleanup is None:
+                from flow.text.smart import SmartCleanup
+                self._smart_cleanup = SmartCleanup(
+                    model=SMART_CLEANUP_MODEL,
+                    host=SMART_CLEANUP_HOST,
+                    timeout=SMART_CLEANUP_TIMEOUT,
+                )
+            return self._smart_cleanup.clean(text)
+        except Exception as e:
+            print(f"Smart cleanup setup failed ({e}); using transcript as-is", file=sys.stderr)
+            return text
