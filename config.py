@@ -69,6 +69,12 @@ VOCABULARY_PATH = Path.home() / ".config" / "pinky" / "vocabulary.txt"
 # Case-aware, whole-word only. Created with sensible defaults if missing.
 REPLACEMENTS_PATH = Path.home() / ".config" / "pinky" / "replacements.txt"
 
+# Catches NEW mis-hearings of single-word vocabulary.txt terms that
+# replacements.txt hasn't seen yet (e.g. "Santosh" misheard a 4th different
+# way). Threshold is evidence-based: see flow/replacements.py. Off (None)
+# disables fuzzy correction entirely; apply_replacements() still runs.
+FUZZY_MATCH_THRESHOLD = 0.75
+
 # ------------------------------------------------------------
 # TEXT TO SPEECH
 # ------------------------------------------------------------

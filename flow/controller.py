@@ -26,14 +26,15 @@ from config import (
     WHISPER_BEAM_SIZE,
     VOCABULARY_PATH,
     REPLACEMENTS_PATH,
+    FUZZY_MATCH_THRESHOLD,
 )
 
 from flow.audio.capture import AudioCapture, MicrophoneError
 from flow.audio.vad import Endpointer, trim_silence
 from flow.hardware import scan as scan_hardware
 from flow.stt.selector import STTSelector
-from flow.vocabulary import load_vocabulary
-from flow.replacements import load_replacements, apply_replacements
+from flow.vocabulary import load_vocabulary, load_vocabulary_list
+from flow.replacements import load_replacements, apply_replacements, fuzzy_correct
 
 
 class State(Enum):
@@ -70,7 +71,8 @@ class FlowController:
 
         self._capture: Optional[AudioCapture] = None
         self._selector: Optional[STTSelector] = None
-        self._vocabulary = load_vocabulary(VOCABULARY_PATH)
+        self._vocabulary_list = load_vocabulary_list(VOCABULARY_PATH)
+        self._vocabulary = " ".join(self._vocabulary_list)
         self._replacements = load_replacements(REPLACEMENTS_PATH)
 
     def _set_state(self, new_state: State):
@@ -173,6 +175,8 @@ class FlowController:
         try:
             text = self._selector.backend.transcribe(audio)
             text = apply_replacements(text, self._replacements)
+            if FUZZY_MATCH_THRESHOLD is not None:
+                text = fuzzy_correct(text, self._vocabulary_list, threshold=FUZZY_MATCH_THRESHOLD)
             self._set_state(State.INSERTING)
             self.on_transcript(text)
             return text

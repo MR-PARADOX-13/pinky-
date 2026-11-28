@@ -8,12 +8,22 @@ File format: "wrong => right" per line, '#' comments, blank lines ignored.
 """
 
 import re
+from difflib import SequenceMatcher
 from pathlib import Path
 
 DEFAULT_REPLACEMENTS = {
     "viscoflow": "WhisperFlow",
     "rajivan": "Rajiv Gandhi",
 }
+
+# Evidence-based (see docs/BENCHMARKS.md "fuzzy vocabulary correction"):
+# real mis-hearings of "Santosh" scored 0.80-0.857 against it; the closest
+# false-positive candidates tried (common English words near our vocabulary
+# terms) topped out at 0.600. 0.75 sits in the gap with margin both sides.
+FUZZY_MATCH_THRESHOLD = 0.75
+FUZZY_MATCH_MIN_WORD_LENGTH = 4  # shorter words make ratio too noisy to trust
+
+_WORD = re.compile(r"[A-Za-z']+")
 
 
 def load_replacements(path: Path) -> dict:
@@ -55,3 +65,50 @@ def apply_replacements(text: str, replacements: dict) -> str:
         text = re.sub(pattern, right, text, flags=re.IGNORECASE)
 
     return text
+
+
+def fuzzy_correct(
+    text: str,
+    vocabulary: list,
+    threshold: float = FUZZY_MATCH_THRESHOLD,
+    min_word_length: int = FUZZY_MATCH_MIN_WORD_LENGTH,
+) -> str:
+    """Catches NEW mis-hearings of critical terms that apply_replacements()
+    hasn't seen before (exact-match can only fix mis-spellings already
+    logged in replacements.txt). Scoped to single-word vocabulary entries
+    only - fuzzy-matching whole phrases is a different, much riskier
+    problem and isn't attempted here; the multi-word entries in
+    vocabulary.txt (e.g. the university name) are skipped.
+
+    Each word in `text` is compared to every single-word vocabulary term
+    with difflib's ratio (character-level similarity, stdlib, no new
+    dependency); if the best match clears `threshold`, the word is
+    replaced. Words already exactly matching a term, or shorter than
+    `min_word_length`, are left alone - both to avoid wasted work and
+    to avoid short/common words producing misleadingly high ratios.
+    """
+    if not text:
+        return text
+
+    targets = [v for v in vocabulary if " " not in v]
+    if not targets:
+        return text
+
+    def correct_word(match):
+        word = match.group(0)
+        if len(word) < min_word_length:
+            return word
+
+        word_lower = word.lower()
+        best_target, best_ratio = None, 0.0
+        for target in targets:
+            target_lower = target.lower()
+            if word_lower == target_lower:
+                return word  # already correct
+            ratio = SequenceMatcher(None, word_lower, target_lower).ratio()
+            if ratio > best_ratio:
+                best_target, best_ratio = target, ratio
+
+        return best_target if best_ratio >= threshold else word
+
+    return _WORD.sub(correct_word, text)

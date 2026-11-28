@@ -23,11 +23,10 @@ DEFAULT_VOCABULARY = [
 ]
 
 
-def load_vocabulary(path: Path) -> str:
-    """Load vocabulary from `path`, creating it with defaults if missing.
-
-    Returns a single string suitable for faster-whisper's `hotwords` param
-    (space-joined phrases), or "" if the file is empty.
+def load_vocabulary_list(path: Path) -> list:
+    """Load vocabulary from `path` as a list of phrases, creating it with
+    defaults if missing. Used directly by fuzzy_correct() (flow/replacements.py),
+    which needs each phrase separate, unlike the space-joined hotwords string.
     """
     path = Path(path)
 
@@ -40,10 +39,17 @@ def load_vocabulary(path: Path) -> str:
             + "\n"
         )
 
-    words = [
+    return [
         line.strip()
         for line in path.read_text().splitlines()
         if line.strip() and not line.strip().startswith("#")
     ]
 
-    return " ".join(words)
+
+def load_vocabulary(path: Path) -> str:
+    """Load vocabulary from `path`, creating it with defaults if missing.
+
+    Returns a single string suitable for faster-whisper's `hotwords` param
+    (space-joined phrases), or "" if the file is empty.
+    """
+    return " ".join(load_vocabulary_list(path))
