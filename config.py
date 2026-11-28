@@ -76,6 +76,33 @@ REPLACEMENTS_PATH = Path.home() / ".config" / "pinky" / "replacements.txt"
 FUZZY_MATCH_THRESHOLD = 0.75
 
 # ------------------------------------------------------------
+# OUTPUT MODE (how a completed transcript is delivered - flow/mode.py)
+# ------------------------------------------------------------
+
+# User-editable: "clipboard" or "review". Created with the default on first run.
+OUTPUT_MODE_PATH = Path.home() / ".config" / "pinky" / "flow-mode.txt"
+DEFAULT_OUTPUT_MODE = "clipboard"
+
+# ------------------------------------------------------------
+# HOTKEY (flow/hotkeys/)
+# ------------------------------------------------------------
+
+# Debounce window for the global-shortcut Activated signal: a second
+# firing within this many seconds of the last one is ignored (key
+# repeat / duplicate portal delivery), so a double-tap can't start a
+# new recording before the previous transcript has been delivered.
+HOTKEY_DEBOUNCE_SECONDS = 0.3
+
+# Default preferred trigger offered to the portal for the "toggle" action.
+# The user can rebind it in GNOME Settings -> Keyboard -> Shortcuts.
+HOTKEY_DEFAULT_TRIGGER = "<Super><Alt>d"
+
+# Written by the running service after it registers (or fails to) a
+# hotkey, so `pinky-flow diagnose` - a separate, possibly offline
+# process - can report the real trigger without a D-Bus round trip.
+HOTKEY_STATUS_PATH = Path.home() / ".config" / "pinky" / "hotkey-status.json"
+
+# ------------------------------------------------------------
 # TEXT TO SPEECH
 # ------------------------------------------------------------
 

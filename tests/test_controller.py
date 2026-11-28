@@ -157,6 +157,52 @@ def test_cancel_fails_if_idle():
     assert result is False
 
 
+def test_finish_transitions_inserting_to_idle():
+    controller = FlowController()
+    controller.state = State.INSERTING
+
+    result = controller.finish()
+
+    assert result is True
+    assert controller.state == State.IDLE
+
+
+def test_finish_fails_if_not_inserting():
+    controller = FlowController()
+    result = controller.finish()
+    assert result is False
+    assert controller.state == State.IDLE
+
+
+def test_toggle_works_again_after_finish():
+    """Without finish(), state would stay stuck at INSERTING after the
+    first dictation and every later toggle() would silently no-op."""
+    controller = FlowController()
+
+    with patch("flow.controller.AudioCapture") as mock_capture_class:
+        with patch("flow.controller.scan_hardware"), \
+             patch("flow.controller.STTSelector") as mock_selector_class:
+            _mock_selector(mock_selector_class, transcript="hello")
+
+            mock_capture = MagicMock()
+            mock_capture_class.return_value = mock_capture
+            fake_audio = np.random.normal(0, 0.1, 16000).astype(np.float32)
+            mock_capture.stop.return_value = fake_audio
+
+            controller.start()
+            with patch("flow.controller.trim_silence") as mock_trim:
+                mock_trim.return_value = fake_audio
+                controller.stop()
+
+            assert controller.state == State.INSERTING
+            controller.finish()
+            assert controller.state == State.IDLE
+
+            result = controller.toggle()
+            assert result is True
+            assert controller.state == State.RECORDING
+
+
 def test_toggle_starts_when_idle():
     controller = FlowController()
 

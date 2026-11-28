@@ -41,8 +41,8 @@ def _private_bus():
 
 
 def _service(**kwargs):
-    with patch("flow.service.get_inserter") as mock_get_inserter:
-        mock_get_inserter.return_value = MagicMock(insert=Mock(return_value=True))
+    with patch("flow.service.ClipboardInserter") as mock_clipboard_class:
+        mock_clipboard_class.return_value = MagicMock(copy_to_clipboard=Mock(return_value=True))
         return FlowService(bus=_private_bus(), **kwargs)
 
 
@@ -155,26 +155,27 @@ def test_service_transcript_callback():
     service.TranscriptReady.assert_called_once_with("hello world")
 
 
-def test_service_transcript_callback_inserts_the_text():
-    """_on_transcript must actually call the inserter, not just signal -
-    this is the real pipeline wiring, not the manual demo in
-    flow/__main__.py."""
-    with patch("flow.service.get_inserter") as mock_get_inserter:
-        mock_inserter = MagicMock(insert=Mock(return_value=True))
-        mock_get_inserter.return_value = mock_inserter
+def test_service_transcript_callback_copies_to_clipboard_in_clipboard_mode():
+    """Default mode is clipboard: _on_transcript must actually copy, not
+    just signal - this is the real pipeline wiring, not the manual demo
+    in flow/__main__.py."""
+    with patch("flow.service.ClipboardInserter") as mock_clipboard_class:
+        mock_clipboard = MagicMock(copy_to_clipboard=Mock(return_value=True))
+        mock_clipboard_class.return_value = mock_clipboard
 
         service = FlowService(bus=_private_bus())
         service.TranscriptReady = Mock()
+        assert service._mode == "clipboard"
 
         service._on_transcript("hello world")
 
-        mock_inserter.insert.assert_called_once_with("hello world")
+        mock_clipboard.copy_to_clipboard.assert_called_once_with("hello world")
 
 
-def test_service_transcript_callback_constructs_inserter_lazily_once():
-    """get_inserter() should be called at most once, not per transcript."""
-    with patch("flow.service.get_inserter") as mock_get_inserter:
-        mock_get_inserter.return_value = MagicMock(insert=Mock(return_value=True))
+def test_service_transcript_callback_constructs_clipboard_lazily_once():
+    """ClipboardInserter() should be constructed at most once, not per transcript."""
+    with patch("flow.service.ClipboardInserter") as mock_clipboard_class:
+        mock_clipboard_class.return_value = MagicMock(copy_to_clipboard=Mock(return_value=True))
 
         service = FlowService(bus=_private_bus())
         service.TranscriptReady = Mock()
@@ -182,14 +183,29 @@ def test_service_transcript_callback_constructs_inserter_lazily_once():
         service._on_transcript("first")
         service._on_transcript("second")
 
-        mock_get_inserter.assert_called_once()
+        mock_clipboard_class.assert_called_once()
 
 
-def test_service_transcript_callback_never_raises_when_no_inserter_available():
-    """If no insertion method exists at all (get_inserter() raises),
+def test_service_transcript_callback_review_mode_never_touches_clipboard():
+    """review mode must not copy or type - the indicator's review bubble
+    reads the text straight off the TranscriptReady signal instead."""
+    with patch("flow.service.ClipboardInserter") as mock_clipboard_class:
+        with patch("flow.service.save_mode"):
+            service = FlowService(bus=_private_bus())
+            service.SetMode("review")
+            service.TranscriptReady = Mock()
+
+            service._on_transcript("hello world")
+
+            mock_clipboard_class.assert_not_called()
+            service.TranscriptReady.assert_called_once_with("hello world")
+
+
+def test_service_transcript_callback_never_raises_when_no_clipboard_tool_available():
+    """If no clipboard tool exists at all (ClipboardInserter() raises),
     _on_transcript must not raise - the signal still fired with the real
-    text, which is what matters if insertion genuinely can't happen."""
-    with patch("flow.service.get_inserter", side_effect=RuntimeError("no method")):
+    text, which is what matters if delivery genuinely can't happen."""
+    with patch("flow.service.ClipboardInserter", side_effect=ImportError("no tool")):
         service = FlowService(bus=_private_bus())
         service.TranscriptReady = Mock()
 
@@ -198,10 +214,10 @@ def test_service_transcript_callback_never_raises_when_no_inserter_available():
         service.TranscriptReady.assert_called_once_with("hello world")
 
 
-def test_service_transcript_callback_survives_insertion_failure():
-    """insert() returning False (not raising) must not crash the callback."""
-    with patch("flow.service.get_inserter") as mock_get_inserter:
-        mock_get_inserter.return_value = MagicMock(insert=Mock(return_value=False))
+def test_service_transcript_callback_survives_copy_failure():
+    """copy_to_clipboard() returning False (not raising) must not crash the callback."""
+    with patch("flow.service.ClipboardInserter") as mock_clipboard_class:
+        mock_clipboard_class.return_value = MagicMock(copy_to_clipboard=Mock(return_value=False))
 
         service = FlowService(bus=_private_bus())
         service.TranscriptReady = Mock()
@@ -209,3 +225,126 @@ def test_service_transcript_callback_survives_insertion_failure():
         service._on_transcript("hello world")  # must not raise
 
         service.TranscriptReady.assert_called_once_with("hello world")
+
+
+def test_service_transcript_callback_returns_controller_to_idle():
+    """finish() must run after delivery so the next toggle can start a
+    new recording - without it the controller stays stuck at INSERTING
+    forever after the first dictation."""
+    from flow.controller import State
+
+    service = _service()
+    service.TranscriptReady = Mock()
+    service._controller.state = State.INSERTING
+
+    service._on_transcript("hello world")
+
+    assert service._controller.state == State.IDLE
+
+
+def test_service_transcript_callback_returns_to_idle_even_if_delivery_raises():
+    with patch("flow.service.ClipboardInserter", side_effect=RuntimeError("boom")):
+        from flow.controller import State
+
+        service = FlowService(bus=_private_bus())
+        service.TranscriptReady = Mock()
+        service._controller.state = State.INSERTING
+
+        service._on_transcript("hello world")
+
+        assert service._controller.state == State.IDLE
+
+
+def test_service_set_mode_rejects_unknown_mode():
+    service = _service()
+    assert service._mode == "clipboard"
+
+    result = service.SetMode("insert")
+
+    assert result is False
+    assert service._mode == "clipboard"
+
+
+def test_service_set_mode_switches_and_persists():
+    with patch("flow.service.save_mode") as mock_save:
+        service = _service()
+        service.ModeChanged = Mock()
+
+        result = service.SetMode("review")
+
+        assert result is True
+        assert service._mode == "review"
+        assert service.Get(service.INTERFACE, "Mode") == "review"
+        mock_save.assert_called_once_with("review")
+        service.ModeChanged.assert_called_once_with("review")
+
+
+def test_service_registers_hotkey_when_enabled():
+    mock_manager = MagicMock()
+    mock_manager.register.return_value = True
+    mock_manager.trigger_name = "portal"
+    mock_manager.describe.return_value = "<Super><Alt>d"
+
+    service = _service(enable_hotkey=True, hotkey_manager=mock_manager)
+
+    mock_manager.register.assert_called_once()
+    action, callback = mock_manager.register.call_args[0]
+    assert action == "toggle"
+    assert callback == service._on_hotkey_toggle
+
+
+def test_service_hotkey_registration_failure_does_not_raise():
+    """If the portal is unavailable, the service must keep constructing
+    and running - `pinky-flow toggle` is still a working fallback."""
+    mock_manager = MagicMock()
+    mock_manager.register.side_effect = RuntimeError("portal unavailable")
+
+    service = _service(enable_hotkey=True, hotkey_manager=mock_manager)
+
+    assert service._hotkey_manager is None
+
+
+def test_service_hotkey_not_registered_when_disabled():
+    """Default (enable_hotkey=False) must never touch a hotkey backend -
+    this is what keeps every other test in this file from hitting the
+    real xdg-desktop-portal on whatever session bus they run against."""
+    service = _service()
+    assert service._hotkey_manager is None
+
+
+def test_service_hotkey_toggle_calls_toggle():
+    mock_manager = MagicMock(register=Mock(return_value=True), trigger_name="portal")
+    service = _service(enable_hotkey=True, hotkey_manager=mock_manager)
+    service.Toggle = Mock(return_value=True)
+
+    service._on_hotkey_toggle()
+
+    service.Toggle.assert_called_once()
+
+
+def test_service_hotkey_toggle_debounces_rapid_repeats():
+    """A second Activated firing within HOTKEY_DEBOUNCE_SECONDS of the
+    last must be ignored - guards against key-repeat or a duplicate
+    portal delivery starting a second recording before the first
+    transcript has been delivered."""
+    mock_manager = MagicMock(register=Mock(return_value=True), trigger_name="portal")
+    service = _service(enable_hotkey=True, hotkey_manager=mock_manager)
+    service.Toggle = Mock(return_value=True)
+
+    service._on_hotkey_toggle()
+    service._on_hotkey_toggle()
+    service._on_hotkey_toggle()
+
+    service.Toggle.assert_called_once()
+
+
+def test_service_hotkey_toggle_fires_again_after_debounce_window():
+    mock_manager = MagicMock(register=Mock(return_value=True), trigger_name="portal")
+    service = _service(enable_hotkey=True, hotkey_manager=mock_manager)
+    service.Toggle = Mock(return_value=True)
+
+    service._on_hotkey_toggle()
+    service._last_hotkey_toggle_at -= 1.0  # pretend the debounce window has passed
+    service._on_hotkey_toggle()
+
+    assert service.Toggle.call_count == 2

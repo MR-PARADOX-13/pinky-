@@ -11,6 +11,10 @@ from typing import Optional, Callable
 class HotkeyManager:
     """Base hotkey manager interface."""
 
+    # "portal" | "cli_fallback" - which trigger this instance is, for
+    # status reporting (flow/hotkeys/status.py, `pinky-flow diagnose`).
+    trigger_name = "none"
+
     def register(self, action: str, callback: Callable[[], None]) -> bool:
         """Register a hotkey action.
 
@@ -30,6 +34,11 @@ class HotkeyManager:
             True if unregistered successfully.
         """
         raise NotImplementedError
+
+    def describe(self, action: str) -> Optional[str]:
+        """Human-readable bound trigger for an already-registered
+        action, or None if unknown/not yet bound."""
+        return None
 
 
 def get_hotkey_manager() -> HotkeyManager:

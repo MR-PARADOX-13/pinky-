@@ -13,10 +13,35 @@ import wave
 from pathlib import Path
 
 from flow.hardware import scan
+from flow.hotkeys.status import read_status
 from flow.stt.backends import BACKENDS
 from flow.stt.selector import STTSelector, recommend_model_size, NoBackendAvailableError
 
 SAMPLE_CLIP = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "speech_en.wav"
+
+
+def _hotkey_report() -> dict:
+    """Active trigger for `pinky-flow diagnose`. Prefers the running
+    service's own record (flow/hotkeys/status.py) - diagnose is a
+    separate process and has no D-Bus round trip to ask it live. Falls
+    back to a bare capability probe (is the portal interface even on
+    the bus right now?) when the service has never run."""
+    status = read_status()
+    if status:
+        return {
+            "trigger": status["trigger"],
+            "bound_key": status["bound_key"],
+            "source": "last registered by the running service",
+        }
+
+    try:
+        import dbus
+        bus = dbus.SessionBus()
+        obj = bus.get_object("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop")
+        dbus.Interface(obj, "org.freedesktop.portal.GlobalShortcuts")
+        return {"trigger": "portal", "bound_key": None, "source": "capability probe (service not run yet)"}
+    except Exception:
+        return {"trigger": "cli_fallback", "bound_key": None, "source": "capability probe (service not run yet)"}
 
 
 def _load_sample_clip():
@@ -85,6 +110,7 @@ def run_diagnosis(model_size=None, as_json=False):
         "selection_log": log_lines,
         "selected": selected,
         "benchmark": benchmark,
+        "hotkey": _hotkey_report(),
     }
 
 
@@ -112,6 +138,10 @@ def format_report(report: dict) -> str:
     lines.append(f"OpenVINO devices: {hw['openvino_devices'] or 'openvino not importable'}")
     lines.append(f"NVIDIA: nvidia-smi present={hw['nvidia_smi_present']}, "
                   f"CUDA devices={hw['cuda_device_count']}")
+
+    hotkey = report["hotkey"]
+    lines.append(f"\nHotkey trigger: {hotkey['trigger']} "
+                  f"(bound key: {hotkey['bound_key'] or 'none/pending'}, {hotkey['source']})")
 
     lines.append(f"\nRecommended/selected model size: {report['model_size']}")
 

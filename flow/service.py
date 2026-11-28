@@ -14,6 +14,7 @@ Usage:
 """
 
 import sys
+import time
 import signal
 from typing import Optional
 
@@ -22,8 +23,12 @@ from dbus.service import Object, method, signal as dbus_signal
 from dbus.mainloop.glib import DBusGMainLoop, threads_init
 from gi.repository import GLib
 
+from config import HOTKEY_DEBOUNCE_SECONDS
 from flow.controller import FlowController, State
-from flow.insert import get_inserter
+from flow.insert.clipboard import ClipboardInserter
+from flow.hotkeys import get_hotkey_manager
+from flow.hotkeys.status import write_status
+from flow.mode import load_mode, save_mode, VALID_MODES
 
 
 class FlowService(Object):
@@ -34,7 +39,13 @@ class FlowService(Object):
     OBJECT_PATH = "/io/github/pinky/Flow"
     INTERFACE = "io.github.pinky.Flow"
 
-    def __init__(self, bus: Optional[dbus.Bus] = None, bus_name: Optional[str] = None):
+    def __init__(
+        self,
+        bus: Optional[dbus.Bus] = None,
+        bus_name: Optional[str] = None,
+        enable_hotkey: bool = False,
+        hotkey_manager=None,
+    ):
         """
         Args:
             bus: D-Bus session bus (None = connect automatically)
@@ -47,6 +58,14 @@ class FlowService(Object):
                 round trip (not just calling methods on the Python object
                 directly) must each use a unique name here, or they will
                 all resolve to whichever instance claimed BUS_NAME first.
+            enable_hotkey: if True, register a global shortcut at
+                startup. Off by default so constructing a FlowService in
+                tests never touches the real xdg-desktop-portal on
+                whatever session bus they happen to be running against -
+                only the real `main()` entry point turns it on.
+            hotkey_manager: inject a HotkeyManager (e.g. a mock in
+                tests) instead of using get_hotkey_manager()'s real
+                portal/CLI-fallback choice.
         """
         self.bus_name_str = bus_name or self.BUS_NAME
         # The GLib main loop must be attached at connection time, not
@@ -68,10 +87,55 @@ class FlowService(Object):
             on_transcript=self._on_transcript,
         )
         self._state = State.IDLE
-        self._inserter = None  # lazy: constructed on first transcript
+        self._clipboard = None  # lazy: constructed on first clipboard-mode transcript
+        self._mode = load_mode()
+
+        self._hotkey_manager = None
+        self._last_hotkey_toggle_at = 0.0
+        if enable_hotkey:
+            self._register_hotkey(hotkey_manager)
 
         # Event loop
         self._loop: Optional[GLib.MainLoop] = None
+
+    def _register_hotkey(self, hotkey_manager=None) -> None:
+        """Best-effort: wires a global shortcut to Toggle(). Logs and
+        leaves the service running either way - `pinky-flow toggle`
+        bound to a desktop custom shortcut always works as a fallback
+        (see scripts/flow/install-hotkey-fallback.sh)."""
+        fallback_msg = (
+            "bind `pinky-flow toggle` to a custom shortcut instead "
+            "(see scripts/flow/install-hotkey-fallback.sh)"
+        )
+        try:
+            self._hotkey_manager = hotkey_manager or get_hotkey_manager()
+            ok = self._hotkey_manager.register("toggle", self._on_hotkey_toggle)
+            trigger = self._hotkey_manager.trigger_name if ok else "none"
+            bound_key = self._hotkey_manager.describe("toggle") if ok else None
+            write_status(trigger, bound_key)
+            if ok:
+                print(
+                    f"Hotkey registered via {trigger}: {bound_key or '(binding pending)'}",
+                    file=sys.stderr,
+                )
+            else:
+                print(f"Hotkey registration failed; {fallback_msg}.", file=sys.stderr)
+        except Exception as error:
+            self._hotkey_manager = None
+            write_status("none", None)
+            print(f"No hotkey backend available ({error}); {fallback_msg}.", file=sys.stderr)
+
+    def _on_hotkey_toggle(self) -> None:
+        """Debounced Toggle(): ignores a second firing within
+        HOTKEY_DEBOUNCE_SECONDS of the last one (key repeat / duplicate
+        portal delivery). The controller's own toggle() already no-ops
+        while PROCESSING/INSERTING, so this only needs to guard against
+        a double-tap landing faster than that."""
+        now = time.monotonic()
+        if now - self._last_hotkey_toggle_at < HOTKEY_DEBOUNCE_SECONDS:
+            return
+        self._last_hotkey_toggle_at = now
+        self.Toggle()
 
     # ============================================================
     # D-Bus Methods
@@ -97,6 +161,17 @@ class FlowService(Object):
         """Start if idle, stop if recording."""
         return self._controller.toggle()
 
+    @method(INTERFACE, in_signature="s", out_signature="b")
+    def SetMode(self, mode: str) -> bool:
+        """Switch output mode ("clipboard" or "review"). Returns False
+        for an unrecognized mode, leaving the current mode unchanged."""
+        if mode not in VALID_MODES:
+            return False
+        save_mode(mode)
+        self._mode = mode
+        self.ModeChanged(mode)
+        return True
+
     # ============================================================
     # D-Bus Properties
     # ============================================================
@@ -115,6 +190,8 @@ class FlowService(Object):
 
         if property_name == "State":
             return self._state.value
+        if property_name == "Mode":
+            return self._mode
         raise dbus.exceptions.DBusException(
             f"Unknown property: {property_name}"
         )
@@ -133,6 +210,7 @@ class FlowService(Object):
 
         return {
             "State": dbus.String(self._state.value),
+            "Mode": dbus.String(self._mode),
         }
 
     @dbus.service.method(
@@ -165,6 +243,11 @@ class FlowService(Object):
         """Emitted when transcription completes."""
         pass
 
+    @dbus_signal(INTERFACE, signature="s")
+    def ModeChanged(self, mode: str):
+        """Emitted when the output mode changes."""
+        pass
+
     # ============================================================
     # Callbacks from FlowController
     # ============================================================
@@ -179,21 +262,35 @@ class FlowService(Object):
         self.Error(message)
 
     def _on_transcript(self, text: str):
-        """Transcription ready: insert it, then signal regardless of
-        whether insertion succeeded - TranscriptReady always carries the
-        real transcript so a listening client/log has it either way."""
+        """Transcription ready: signal it, then deliver it per the
+        current output mode. TranscriptReady always carries the real
+        transcript regardless of mode or delivery outcome, so a
+        listening client (the GNOME Shell indicator, `pinky-flow
+        watch`) always has it either way.
+
+        clipboard mode copies it automatically; review mode does
+        nothing here - the indicator's review bubble reads the text
+        straight off this same signal and copies on demand via its own
+        Copy button. Either way, finish() must run after so the state
+        machine returns to idle and the next toggle can start a new
+        recording - the controller stays at INSERTING until told this
+        delivery step is done.
+        """
         self.TranscriptReady(text)
 
         try:
-            if self._inserter is None:
-                self._inserter = get_inserter()
-
-            success = self._inserter.insert(text)
-            method_name = type(self._inserter).__name__
-            status = "inserted" if success else "insertion failed, see above"
-            print(f"[{method_name}] {status}: {text!r}", file=sys.stderr)
+            if self._mode == "clipboard":
+                if self._clipboard is None:
+                    self._clipboard = ClipboardInserter()
+                success = self._clipboard.copy_to_clipboard(text)
+                status = "copied" if success else "copy failed, see above"
+                print(f"[clipboard] {status}: {text!r}", file=sys.stderr)
+            else:
+                print(f"[review] awaiting review: {text!r}", file=sys.stderr)
         except Exception as error:
-            print(f"No insertion method available ({error}): {text!r}", file=sys.stderr)
+            print(f"Output delivery failed ({error}): {text!r}", file=sys.stderr)
+        finally:
+            self._controller.finish()
 
     # ============================================================
     # Main Loop
@@ -230,8 +327,8 @@ class FlowService(Object):
 
 
 def main():
-    """Entry point: pinky-flow command."""
-    service = FlowService()
+    """Entry point: pinky-flow-service command."""
+    service = FlowService(enable_hotkey=True)
     service.run()
 
 

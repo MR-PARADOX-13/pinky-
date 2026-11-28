@@ -1,0 +1,13 @@
+[Unit]
+Description=Pinky Flow dictation engine (D-Bus service)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/pinky-/.venv/bin/pinky-flow-service
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

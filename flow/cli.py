@@ -79,6 +79,14 @@ class FlowClient:
         """Get current state."""
         return self.properties.Get(self.INTERFACE, "State")
 
+    def mode(self) -> str:
+        """Get current output mode ("clipboard" or "review")."""
+        return self.properties.Get(self.INTERFACE, "Mode")
+
+    def set_mode(self, mode: str) -> bool:
+        """Switch output mode. Returns False for an unrecognized mode."""
+        return self.service.SetMode(mode)
+
     def watch(self, timeout: int = 0):
         """Watch for signals until timeout or Ctrl+C.
 
@@ -146,7 +154,15 @@ def main():
     subparsers.add_parser("stop", help="Stop recording and transcribe")
     subparsers.add_parser("cancel", help="Discard recording")
     subparsers.add_parser("toggle", help="Start if idle, stop if recording")
-    subparsers.add_parser("state", help="Print current state")
+    subparsers.add_parser("state", help="Print current state and output mode")
+
+    mode_parser = subparsers.add_parser("mode", help="Get or set the output mode")
+    mode_parser.add_argument(
+        "value",
+        nargs="?",
+        choices=["clipboard", "review"],
+        help="New mode (omit to print the current one)",
+    )
 
     watch_parser = subparsers.add_parser("watch", help="Watch for signals")
     watch_parser.add_argument(
@@ -203,8 +219,13 @@ def main():
             result = client.toggle()
             print("Toggle OK" if result else "Toggle failed")
         elif args.command == "state":
-            state = client.state()
-            print(state)
+            print(f"{client.state()} (mode: {client.mode()})")
+        elif args.command == "mode":
+            if args.value is None:
+                print(client.mode())
+            else:
+                result = client.set_mode(args.value)
+                print(f"Mode set to {args.value}" if result else "Failed to set mode")
         elif args.command == "watch":
             client.watch(timeout=args.timeout)
     except DBusException as e:

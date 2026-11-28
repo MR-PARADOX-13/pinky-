@@ -153,6 +153,21 @@ class FlowController:
             return self.stop()
         return False
 
+    def finish(self):
+        """Mark a completed INSERTING cycle done, returning to idle.
+
+        on_transcript() hands text to the caller (FlowService) for
+        delivery (typing, clipboard, or a review bubble) - the
+        controller has no way to know when that external step is done,
+        so it stays at INSERTING until the caller calls this. Without
+        it, the state machine never leaves INSERTING and every toggle
+        after the first dictation is silently ignored.
+        """
+        if self.state != State.INSERTING:
+            return False
+        self._set_state(State.IDLE)
+        return True
+
     def _transcribe(self, audio: np.ndarray):
         """STT transcription (blocking). Lazily scans hardware and selects
         the best working backend on first use (see flow/stt/selector.py);

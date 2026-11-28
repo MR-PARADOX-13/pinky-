@@ -1,0 +1,55 @@
+/* Claymorphic look: soft rounded square, outer shadow, faint inner
+ * highlight for a "puffy" 3D feel. Square stays white in both themes;
+ * only the shadow strength changes (a dark shadow is nearly invisible
+ * against a dark desktop background, so dark mode gets a stronger,
+ * cooler one). */
+
+.pinky-indicator {
+    background-color: white;
+    border-radius: 10px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.8);
+}
+
+.pinky-indicator.pinky-dark-shadow {
+    box-shadow: 0 2px 14px rgba(0, 0, 0, 0.6), inset 0 1px 1px rgba(255, 255, 255, 0.8);
+}
+
+.pinky-dot {
+    border-radius: 6px;
+}
+
+.pinky-dot-recording {
+    background-color: #2ecc71;
+}
+
+.pinky-dot-processing {
+    background-color: #f39c12;
+}
+
+.pinky-dot-completed {
+    background-color: #e74c3c;
+}
+
+.pinky-bubble {
+    background-color: white;
+    border-radius: 10px;
+    padding: 10px;
+    spacing: 6px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+.pinky-bubble-label {
+    color: #222222;
+    font-size: 11pt;
+}
+
+.pinky-copy-button {
+    background-color: #2ecc71;
+    color: white;
+    border-radius: 6px;
+    padding: 4px 10px;
+}
+
+.pinky-copy-button:hover {
+    background-color: #27ae60;
+}

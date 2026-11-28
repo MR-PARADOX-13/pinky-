@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Pinky Flow
+Comment=Offline voice dictation engine
+Exec=pinky-flow-service
+Icon=audio-input-microphone-symbolic
+Terminal=false
+NoDisplay=true
+Categories=Utility;Accessibility;

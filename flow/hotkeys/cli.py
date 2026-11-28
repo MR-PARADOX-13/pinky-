@@ -13,6 +13,8 @@ from flow.hotkeys import HotkeyManager
 class CLIHotkeyManager(HotkeyManager):
     """Fallback hotkey manager: CLI-based (manual binding)."""
 
+    trigger_name = "cli_fallback"
+
     def __init__(self):
         print(
             "Using CLI-based hotkey manager. "
@@ -52,3 +54,6 @@ class CLIHotkeyManager(HotkeyManager):
             True.
         """
         return True
+
+    def describe(self, action: str) -> str:
+        return f"run `pinky-flow {action}` (bind it to a custom shortcut yourself)"

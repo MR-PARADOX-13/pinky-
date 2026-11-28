@@ -58,8 +58,8 @@ def running_service():
     # when we get lucky with a hex string starting a-f.
     bus_name = f"io.github.pinky.Flow.test.t{uuid.uuid4().hex}"
 
-    with patch("flow.service.get_inserter") as mock_get_inserter:
-        mock_get_inserter.return_value = MagicMock(insert=Mock(return_value=True))
+    with patch("flow.service.ClipboardInserter") as mock_clipboard_class:
+        mock_clipboard_class.return_value = MagicMock(copy_to_clipboard=Mock(return_value=True))
         service = FlowService(
             bus=dbus.SessionBus(private=True, mainloop=DBusGMainLoop()),
             bus_name=bus_name,
@@ -134,3 +134,28 @@ def test_state_reflects_real_state_changes(running_service):
     service._on_state_changed(State.IDLE, State.RECORDING)
 
     assert client.state() == "recording"
+
+
+def test_mode_reads_the_real_property(running_service):
+    _, make_client = running_service
+
+    assert make_client().mode() == "clipboard"
+
+
+def test_set_mode_delegates_to_the_real_service(running_service):
+    service, make_client = running_service
+
+    with patch("flow.service.save_mode"):
+        result = make_client().set_mode("review")
+
+    assert bool(result) is True
+    assert service._mode == "review"
+    assert make_client().mode() == "review"
+
+
+def test_set_mode_rejects_unknown_mode(running_service):
+    _, make_client = running_service
+
+    result = make_client().set_mode("insert")
+
+    assert bool(result) is False

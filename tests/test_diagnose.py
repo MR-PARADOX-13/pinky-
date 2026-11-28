@@ -9,7 +9,7 @@ def test_run_diagnosis_returns_expected_keys():
     report = run_diagnosis(model_size="base.en")
 
     assert set(report.keys()) == {
-        "hardware", "model_size", "backends", "selection_log", "selected", "benchmark",
+        "hardware", "model_size", "backends", "selection_log", "selected", "benchmark", "hotkey",
     }
     assert report["model_size"] == "base.en"
 
