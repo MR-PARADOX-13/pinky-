@@ -27,8 +27,8 @@ Conclusion: **CPU and GPU inference are possible now. The NPU isn't usable until
 
 | Backend | CPU | Intel GPU | Intel NPU | Notes |
 |---------|-----|-----------|-----------|-------|
-| faster-whisper (CTranslate2) | ✅ int8 | ❌ (CUDA only) | ❌ | Already used by Pinky. Bundles Silero VAD. Proven, pip-installable, ships wheels. |
-| OpenVINO GenAI `WhisperPipeline` | ✅ | ✅ (expected) | ⚠️ Only for specific statically-shaped models. Needs NPU driver. | Needs OpenVINO-IR Whisper models (e.g. `OpenVINO/whisper-*-int8-ov` on Hugging Face). Device enumeration at runtime. |
+| faster-whisper (CTranslate2) | ✅ int8 | ❌ (CUDA only) | ❌ | Already used by Pinky. Bundles Silero VAD. Proven, pip-installable, ships wheels. **Default — see below.** |
+| OpenVINO GenAI `WhisperPipeline` | ✅ (slower than faster-whisper) | ❌ **measured 2026-11-28, not expected** | Not tested (no NPU driver) | `openvino-genai` 2026.4.1.0: GPU inference throws `iremote_tensor.hpp: Not Implemented` on this Arc 140V iGPU — compiles fine, fails at `generate()`. Plain OpenVINO GPU compute works, so this is a WhisperPipeline-specific gap, not a driver issue. CPU path works but is 1.3–1.6x slower than faster-whisper for the same model size. `hotwords`/vocabulary confirmed working. Kept as opt-in backend (`flow/stt/openvino_whisper.py`), not wired in by default. Full results: `docs/BENCHMARKS.md`. |
 | whisper.cpp | ✅ | ⚠️ Vulkan/SYCL builds | ❌ | Needs native build or binary; another packaging surface. Benchmark only. |
 | Vosk | ✅ | ❌ | ❌ | Tiny and fast, low accuracy, **no Telugu model upstream**. Optional ultra-light English fallback only. |
 

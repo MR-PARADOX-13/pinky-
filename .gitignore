@@ -71,6 +71,8 @@ data/cache/
 
 # Model directories
 models/kokoro-82m-int8-ov
+models/whisper-*-int8-ov
+models/.ov_cache
 models_data/
 
 # Temporary files

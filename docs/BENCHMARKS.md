@@ -35,3 +35,27 @@ Findings:
     .venv/bin/python -m benchmarks.stt_benchmark \
         --dataset ~/.cache/pinky-bench/librispeech/extracted/LibriSpeech/test-clean \
         --limit 200 --models base tiny.en base.en distil-small.en small.en large-v3-turbo
+
+Network was fast in this session (341 MB of OpenVINO models downloaded in under 2 minutes, see below), so this run may no longer be blocked — worth retrying.
+
+## OpenVINO GenAI WhisperPipeline — 2026-11-28
+
+**Scope note:** this is a single-clip smoke test (`tests/fixtures/speech_en.wav`, 5.4 s), not the 200-clip LibriSpeech run above. It answers "does the backend work and is it worth pursuing further," not a statistically solid WER comparison. Script: `tests/manual/benchmark_stt.py`.
+
+Method: pre-converted, pre-quantized `OpenVINO/whisper-{base,small}.en-int8-ov` (Apache-2.0, Hugging Face), loaded via `openvino_genai.WhisperPipeline` 2026.4.1.0, `openvino` 2026.4.1. `hotwords="Pinky"` set on every run to confirm vocabulary biasing works identically to faster-whisper's. Compared against `flow.stt.faster_whisper.FasterWhisperSTT` (CTranslate2, int8, CPU) as the existing baseline.
+
+| Backend | Model | Device requested | Device used | Load | Infer | WER |
+|---|---|---|---|---|---|---|
+| faster-whisper | base.en | CPU | CPU | 1.45 s | 0.81 s | 0.0% |
+| faster-whisper | small.en | CPU | CPU | 1.38 s | 1.95 s | 0.0% |
+| OpenVINO GenAI | base.en | CPU | CPU | 0.81 s | 1.30 s | 0.0% |
+| OpenVINO GenAI | small.en | CPU | CPU | 1.37 s | 2.72 s | 0.0% |
+| OpenVINO GenAI | base.en | **GPU** | CPU (fallback) | 1.60 s | 2.83 s | 0.0% |
+
+**Findings:**
+
+1. **GPU inference fails at runtime on this machine's stack**, not at model load/compile: `Exception from .../iremote_tensor.hpp:32: Not Implemented`. Isolated the cause: plain OpenVINO `Core.compile_model()` on `GPU` with a minimal hand-built model runs correctly (verified separately), so the Arc 140V iGPU and its OpenCL driver are fine — the failure is specific to `openvino_genai.WhisperPipeline`'s internal tensor handling against this GPU plugin version. Worth an upstream issue against `openvino.genai`, not something to patch in this repo.
+2. **OpenVINO CPU is slower than faster-whisper CPU for the same model size** — 1.3s vs 0.81s for base.en, 2.72s vs 1.95s for small.en on this one clip. No speed advantage found anywhere in this test.
+3. **`hotwords` (vocabulary) works identically on both backends** — confirmed via the API docstring and a live call; this was the one precondition that could have ruled OpenVINO out immediately.
+4. **Decision: faster-whisper remains the default.** OpenVINO offers no accuracy or speed benefit on this hardware/software combination right now (GPU doesn't work, CPU is slower). `flow/stt/openvino_whisper.py` is kept as an available, tested, opt-in backend — not wired into `FlowController` — in case a future `openvino_genai` release fixes the GPU path, or another user's hardware behaves differently. Re-benchmark before ever making it default.
+5. A real bug surfaced during testing, unrelated to performance: `huggingface_hub.snapshot_download` silently dropped `small.en`'s decoder `.bin` file (20/21 files reported "complete"; the model failed to load with "Empty weights data"). Fixed by re-fetching the single missing file. Anyone pulling these models should verify file counts/sizes before trusting a "100%" download bar.
