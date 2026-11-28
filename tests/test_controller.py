@@ -76,7 +76,7 @@ def test_stop_transitions_recording_to_processing():
         with patch("flow.controller.FasterWhisperSTT") as mock_stt_class:
             mock_capture = MagicMock()
             mock_stt = MagicMock()
-            mock_stt.transcribe.return_value = {"text": "hello"}
+            mock_stt.transcribe.return_value = "hello"
 
             mock_capture_class.return_value = mock_capture
             mock_stt_class.return_value = mock_stt
@@ -167,7 +167,7 @@ def test_toggle_stops_when_recording():
         with patch("flow.controller.FasterWhisperSTT") as mock_stt_class:
             mock_capture = MagicMock()
             mock_stt = MagicMock()
-            mock_stt.transcribe.return_value = {"text": "hello"}
+            mock_stt.transcribe.return_value = "hello"
 
             mock_capture_class.return_value = mock_capture
             mock_stt_class.return_value = mock_stt
@@ -195,7 +195,7 @@ def test_transcript_callback():
         with patch("flow.controller.FasterWhisperSTT") as mock_stt_class:
             mock_capture = MagicMock()
             mock_stt = MagicMock()
-            mock_stt.transcribe.return_value = {"text": "hello world"}
+            mock_stt.transcribe.return_value = "hello world"
 
             mock_capture_class.return_value = mock_capture
             mock_stt_class.return_value = mock_stt

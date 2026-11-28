@@ -20,11 +20,20 @@ from config import (
     MAX_RECORDING_SECONDS,
     ENDPOINTING_SILENCE_AFTER_SPEECH,
     NO_SPEECH_TIMEOUT,
+    WHISPER_MODEL,
+    WHISPER_DEVICE,
+    WHISPER_COMPUTE_TYPE,
+    WHISPER_LANGUAGE,
+    WHISPER_BEAM_SIZE,
+    VOCABULARY_PATH,
+    REPLACEMENTS_PATH,
 )
 
 from flow.audio.capture import AudioCapture, MicrophoneError
 from flow.audio.vad import Endpointer, trim_silence
 from flow.stt.faster_whisper import FasterWhisperSTT
+from flow.vocabulary import load_vocabulary
+from flow.replacements import load_replacements, apply_replacements
 
 
 class State(Enum):
@@ -61,6 +70,8 @@ class FlowController:
 
         self._capture: Optional[AudioCapture] = None
         self._stt: Optional[FasterWhisperSTT] = None
+        self._vocabulary = load_vocabulary(VOCABULARY_PATH)
+        self._replacements = load_replacements(REPLACEMENTS_PATH)
 
     def _set_state(self, new_state: State):
         """Transition to new state and notify listeners."""
@@ -143,11 +154,18 @@ class FlowController:
     def _transcribe(self, audio: np.ndarray):
         """STT transcription (blocking)."""
         if self._stt is None:
-            self._stt = FasterWhisperSTT()
+            self._stt = FasterWhisperSTT(
+                model=WHISPER_MODEL,
+                device=WHISPER_DEVICE,
+                compute_type=WHISPER_COMPUTE_TYPE,
+                language=WHISPER_LANGUAGE,
+                beam_size=WHISPER_BEAM_SIZE,
+                hotwords=self._vocabulary,
+            )
 
         try:
-            result = self._stt.transcribe(audio)
-            text = result["text"] if isinstance(result, dict) else str(result)
+            text = self._stt.transcribe(audio)
+            text = apply_replacements(text, self._replacements)
             self._set_state(State.INSERTING)
             self.on_transcript(text)
             return text

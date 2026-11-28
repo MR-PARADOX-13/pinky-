@@ -53,11 +53,21 @@ NO_SPEECH_TIMEOUT = None
 # SPEECH TO TEXT
 # ------------------------------------------------------------
 
-WHISPER_MODEL = "base"
+WHISPER_MODEL = "base.en"
 WHISPER_DEVICE = "cpu"
 WHISPER_COMPUTE_TYPE = "int8"
 # Pinned instead of auto-detected: detection on short clips picks wrong languages. None = auto.
 WHISPER_LANGUAGE = "en"
+WHISPER_BEAM_SIZE = 5
+
+# User-editable: one phrase/name per line, fed to Whisper as `hotwords` to bias
+# decoding toward proper nouns without being spoken out loud. Created with
+# sensible defaults on first run if missing.
+VOCABULARY_PATH = Path.home() / ".config" / "pinky" / "vocabulary.txt"
+
+# User-editable: "wrong => right" per line, applied after transcription.
+# Case-aware, whole-word only. Created with sensible defaults if missing.
+REPLACEMENTS_PATH = Path.home() / ".config" / "pinky" / "replacements.txt"
 
 # ------------------------------------------------------------
 # TEXT TO SPEECH

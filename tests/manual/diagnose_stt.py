@@ -127,10 +127,7 @@ def test_models(audio, reference_text=None):
             # WER if reference provided
             if reference_text:
                 from flow.stt.wer import corpus_wer
-                wer = corpus_wer(
-                    [reference_text.split()],
-                    [text.split()],
-                )
+                wer = corpus_wer([(reference_text, text)]) * 100
                 print(f"     WER:  {wer:.1f}%")
                 results[model_id]["wer"] = wer
 
