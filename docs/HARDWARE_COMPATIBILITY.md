@@ -23,14 +23,21 @@ Everything in §1 was **measured on this machine on 2026-11-27**. Everything els
 
 Conclusion: **CPU and GPU inference are possible now. The NPU isn't usable until the Intel NPU user-space driver is installed.** That's a user-level package choice. Pinky must detect it, not install it, and must not touch drivers.
 
-## 2. Backend matrix (to be verified in Phase 4 / 11)
+## 2. Backend registry (flow/stt/backends/)
 
-| Backend | CPU | Intel GPU | Intel NPU | Notes |
-|---------|-----|-----------|-----------|-------|
-| faster-whisper (CTranslate2) | ✅ int8 | ❌ (CUDA only) | ❌ | Already used by Pinky. Bundles Silero VAD. Proven, pip-installable, ships wheels. **Default — see below.** |
-| OpenVINO GenAI `WhisperPipeline` | ✅ (slower than faster-whisper) | ❌ **measured 2026-11-28, not expected** | Not tested (no NPU driver) | `openvino-genai` 2026.4.1.0: GPU inference throws `iremote_tensor.hpp: Not Implemented` on this Arc 140V iGPU — compiles fine, fails at `generate()`. Plain OpenVINO GPU compute works, so this is a WhisperPipeline-specific gap, not a driver issue. CPU path works but is 1.3–1.6x slower than faster-whisper for the same model size. `hotwords`/vocabulary confirmed working. Kept as opt-in backend (`flow/stt/openvino_whisper.py`), not wired in by default. Full results: `docs/BENCHMARKS.md`. |
-| whisper.cpp | ✅ | ⚠️ Vulkan/SYCL builds | ❌ | Needs native build or binary; another packaging surface. Benchmark only. |
-| Vosk | ✅ | ❌ | ❌ | Tiny and fast, low accuracy, **no Telugu model upstream**. Optional ultra-light English fallback only. |
+Status key: **TESTED** = actually run and measured on the reference machine in §1. **UNTESTED** = implemented against the library's documented API, auto-detects its hardware, always falls back safely, but no matching hardware was available to verify it. **COMMUNITY-TESTED** = reported working by a contributor on different hardware (none yet — see `.github/ISSUE_TEMPLATE/hardware_report.md` if you'd like to add a row here).
+
+| Backend | Hardware | Status | Priority | Notes |
+|---------|----------|--------|----------|-------|
+| `faster_whisper_cpu` | Any x86-64/ARM64 CPU | **TESTED** | 10 | Universal fallback, must always work. Measured fastest of all four backends on the reference machine. |
+| `openvino_gpu` | Intel GPU (Arc iGPU/dGPU) | **TESTED — confirmed non-functional** | 100 | `openvino-genai` 2026.4.1.0 on Arc 140V: compiles fine, `generate()` throws `iremote_tensor.hpp: Not Implemented`. Isolated to WhisperPipeline specifically — plain `openvino.Core().compile_model()` on GPU works. The backend adapter detects this (checks `device_used == "GPU"` after a smoke test) and correctly falls through to a working backend; it is never silently left running degraded. Kept registered in case a future `openvino-genai` release fixes this, or it behaves differently on non-Lunar-Lake Intel GPUs. |
+| `openvino_cpu` | Any CPU OpenVINO supports | **TESTED — works, but slower** | 5 | 1.3–1.6x slower than `faster_whisper_cpu` for matching model sizes (`docs/BENCHMARKS.md`). Priority set below the faster-whisper CPU path for that reason; kept for completeness and for machines where it might behave differently. |
+| `faster_whisper_cuda` | NVIDIA GPU with CUDA driver | **UNTESTED** — no NVIDIA hardware available | 90 | Uses CUDA support already present in the installed `ctranslate2` wheel (confirmed: calling its CUDA API gives a clean "driver insufficient" error, not an ImportError — no new dependency added). Auto-detected via `nvidia-smi` + `ctranslate2.get_cuda_device_count()`; never selected without a real CUDA device. **If you have an NVIDIA GPU, please run `pinky-flow diagnose --json` and open an issue** (template below) so this row can move to COMMUNITY-TESTED or get fixed. |
+| *(none)* | AMD GPU | **Not implemented** | — | Neither `ctranslate2` (CUDA/CPU only) nor OpenVINO (Intel GPU only) support AMD. `flow/hardware/scanner.py` still detects and reports AMD GPUs (vendor id `0x1002`/`0x1022`) so `pinky-flow diagnose` shows them, but no backend claims them yet — AMD hardware falls through to `faster_whisper_cpu`. See `ROADMAP.md` for the deferred whisper.cpp+Vulkan option, which could cover AMD and NVIDIA and Intel GPUs with one implementation, at the cost of a native build step. See `docs/ADDING_A_BACKEND.md` to contribute one. |
+| whisper.cpp | ✅ CPU, ⚠️ Vulkan/SYCL builds | Not implemented | — | Native build or binary; another packaging surface. Deferred, see `ROADMAP.md`. |
+| Vosk | ✅ CPU only | Not implemented | — | Tiny and fast, low accuracy, **no Telugu model upstream**. Would only make sense as an optional ultra-light fallback, not a default. |
+
+Selection logic (`flow/stt/selector.py`): try available backends highest-priority first; on any load or smoke-test failure, log it and move to the next; `faster_whisper_cpu` is always available and must always succeed. Run `pinky-flow diagnose` to see this process live on your own machine.
 
 ## 3. Fallback policy
 
