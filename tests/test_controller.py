@@ -69,17 +69,27 @@ def test_start_handles_mic_error():
         assert "Mic error" in errors[0]
 
 
+def _mock_selector(mock_selector_class, transcript="hello"):
+    """STTSelector.select_and_load() loads a backend onto .backend;
+    _transcribe() then calls selector.backend.transcribe(audio)."""
+    mock_selector = MagicMock()
+    mock_backend = MagicMock()
+    mock_backend.transcribe.return_value = transcript
+    mock_selector.backend = mock_backend
+    mock_selector_class.return_value = mock_selector
+    return mock_selector, mock_backend
+
+
 def test_stop_transitions_recording_to_processing():
     controller = FlowController()
 
     with patch("flow.controller.AudioCapture") as mock_capture_class:
-        with patch("flow.controller.FasterWhisperSTT") as mock_stt_class:
-            mock_capture = MagicMock()
-            mock_stt = MagicMock()
-            mock_stt.transcribe.return_value = "hello"
+        with patch("flow.controller.scan_hardware"), \
+             patch("flow.controller.STTSelector") as mock_selector_class:
+            _mock_selector(mock_selector_class, transcript="hello")
 
+            mock_capture = MagicMock()
             mock_capture_class.return_value = mock_capture
-            mock_stt_class.return_value = mock_stt
 
             # Fake audio: some silence + speech
             fake_audio = np.concatenate([
@@ -164,13 +174,12 @@ def test_toggle_stops_when_recording():
     controller = FlowController()
 
     with patch("flow.controller.AudioCapture") as mock_capture_class:
-        with patch("flow.controller.FasterWhisperSTT") as mock_stt_class:
-            mock_capture = MagicMock()
-            mock_stt = MagicMock()
-            mock_stt.transcribe.return_value = "hello"
+        with patch("flow.controller.scan_hardware"), \
+             patch("flow.controller.STTSelector") as mock_selector_class:
+            _mock_selector(mock_selector_class, transcript="hello")
 
+            mock_capture = MagicMock()
             mock_capture_class.return_value = mock_capture
-            mock_stt_class.return_value = mock_stt
 
             fake_audio = np.random.normal(0, 0.1, 16000).astype(np.float32)
             mock_capture.stop.return_value = fake_audio
@@ -192,13 +201,12 @@ def test_transcript_callback():
     )
 
     with patch("flow.controller.AudioCapture") as mock_capture_class:
-        with patch("flow.controller.FasterWhisperSTT") as mock_stt_class:
-            mock_capture = MagicMock()
-            mock_stt = MagicMock()
-            mock_stt.transcribe.return_value = "hello world"
+        with patch("flow.controller.scan_hardware"), \
+             patch("flow.controller.STTSelector") as mock_selector_class:
+            _mock_selector(mock_selector_class, transcript="hello world")
 
+            mock_capture = MagicMock()
             mock_capture_class.return_value = mock_capture
-            mock_stt_class.return_value = mock_stt
 
             fake_audio = np.random.normal(0, 0.1, 16000).astype(np.float32)
             mock_capture.stop.return_value = fake_audio
@@ -210,3 +218,28 @@ def test_transcript_callback():
                 controller.stop()
 
             assert "hello world" in transcripts
+
+
+def test_transcribe_scans_hardware_and_selects_backend_only_once():
+    """The hardware scan + backend selection must be lazy and cached, not
+    repeated per utterance (scanning + probing GPU takes real time)."""
+    controller = FlowController()
+
+    with patch("flow.controller.AudioCapture") as mock_capture_class:
+        with patch("flow.controller.scan_hardware") as mock_scan, \
+             patch("flow.controller.STTSelector") as mock_selector_class:
+            mock_selector, _ = _mock_selector(mock_selector_class)
+
+            mock_capture = MagicMock()
+            mock_capture_class.return_value = mock_capture
+            fake_audio = np.random.normal(0, 0.1, 16000).astype(np.float32)
+            mock_capture.stop.return_value = fake_audio
+
+            with patch("flow.controller.trim_silence", return_value=fake_audio):
+                controller.start()
+                controller.stop()
+                controller.start()
+                controller.stop()
+
+            mock_scan.assert_called_once()
+            mock_selector.select_and_load.assert_called_once()

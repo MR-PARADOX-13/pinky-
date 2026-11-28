@@ -21,7 +21,6 @@ from config import (
     ENDPOINTING_SILENCE_AFTER_SPEECH,
     NO_SPEECH_TIMEOUT,
     WHISPER_MODEL,
-    WHISPER_DEVICE,
     WHISPER_COMPUTE_TYPE,
     WHISPER_LANGUAGE,
     WHISPER_BEAM_SIZE,
@@ -31,7 +30,8 @@ from config import (
 
 from flow.audio.capture import AudioCapture, MicrophoneError
 from flow.audio.vad import Endpointer, trim_silence
-from flow.stt.faster_whisper import FasterWhisperSTT
+from flow.hardware import scan as scan_hardware
+from flow.stt.selector import STTSelector
 from flow.vocabulary import load_vocabulary
 from flow.replacements import load_replacements, apply_replacements
 
@@ -69,7 +69,7 @@ class FlowController:
         self.on_transcript = on_transcript or (lambda text: None)
 
         self._capture: Optional[AudioCapture] = None
-        self._stt: Optional[FasterWhisperSTT] = None
+        self._selector: Optional[STTSelector] = None
         self._vocabulary = load_vocabulary(VOCABULARY_PATH)
         self._replacements = load_replacements(REPLACEMENTS_PATH)
 
@@ -152,19 +152,26 @@ class FlowController:
         return False
 
     def _transcribe(self, audio: np.ndarray):
-        """STT transcription (blocking)."""
-        if self._stt is None:
-            self._stt = FasterWhisperSTT(
-                model=WHISPER_MODEL,
-                device=WHISPER_DEVICE,
-                compute_type=WHISPER_COMPUTE_TYPE,
-                language=WHISPER_LANGUAGE,
-                beam_size=WHISPER_BEAM_SIZE,
-                hotwords=self._vocabulary,
+        """STT transcription (blocking). Lazily scans hardware and selects
+        the best working backend on first use (see flow/stt/selector.py);
+        WHISPER_MODEL in config.py is the explicit, user-overridable model
+        size - recommend_model_size() is advisory only, surfaced by
+        `pinky-flow diagnose`, never applied automatically here."""
+        if self._selector is None:
+            profile = scan_hardware()
+            self._selector = STTSelector(profile, on_log=print)
+            self._selector.select_and_load(
+                WHISPER_MODEL,
+                config={
+                    "compute_type": WHISPER_COMPUTE_TYPE,
+                    "language": WHISPER_LANGUAGE,
+                    "beam_size": WHISPER_BEAM_SIZE,
+                    "hotwords": self._vocabulary,
+                },
             )
 
         try:
-            text = self._stt.transcribe(audio)
+            text = self._selector.backend.transcribe(audio)
             text = apply_replacements(text, self._replacements)
             self._set_state(State.INSERTING)
             self.on_transcript(text)
