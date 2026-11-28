@@ -27,20 +27,31 @@ class FlowClient:
     OBJECT_PATH = "/io/github/pinky/Flow"
     INTERFACE = "io.github.pinky.Flow"
 
-    def __init__(self, start_service: bool = False):
+    def __init__(self, start_service: bool = False, bus_name: Optional[str] = None):
         """
         Args:
             start_service: if True and service not running, start it
+            bus_name: well-known name override (None = BUS_NAME). See
+                FlowService.__init__'s docstring - tests connecting to a
+                non-default FlowService instance must pass the same name
+                that instance was given.
         """
         import dbus
         from dbus.exceptions import DBusException
 
         self.bus = dbus.SessionBus()
         self.service = None
+        self.properties = None
 
         try:
-            obj = self.bus.get_object(self.BUS_NAME, self.OBJECT_PATH)
+            obj = self.bus.get_object(bus_name or self.BUS_NAME, self.OBJECT_PATH)
             self.service = dbus.Interface(obj, self.INTERFACE)
+            # Get/GetAll/Set live on the standard Properties interface, not
+            # io.github.pinky.Flow - calling them through `self.service`
+            # sends interface_name=io.github.pinky.Flow in the D-Bus
+            # message, which the server rejects as UnknownMethod since
+            # those three are registered under dbus.PROPERTIES_IFACE.
+            self.properties = dbus.Interface(obj, dbus_interface=dbus.PROPERTIES_IFACE)
         except DBusException as e:
             if start_service:
                 print("Service not running, starting...", file=sys.stderr)
@@ -66,7 +77,7 @@ class FlowClient:
 
     def state(self) -> str:
         """Get current state."""
-        return self.service.Get(self.INTERFACE, "State")
+        return self.properties.Get(self.INTERFACE, "State")
 
     def watch(self, timeout: int = 0):
         """Watch for signals until timeout or Ctrl+C.

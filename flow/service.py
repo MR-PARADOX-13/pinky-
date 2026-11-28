@@ -34,11 +34,21 @@ class FlowService(Object):
     OBJECT_PATH = "/io/github/pinky/Flow"
     INTERFACE = "io.github.pinky.Flow"
 
-    def __init__(self, bus: Optional[dbus.Bus] = None):
+    def __init__(self, bus: Optional[dbus.Bus] = None, bus_name: Optional[str] = None):
         """
         Args:
             bus: D-Bus session bus (None = connect automatically)
+            bus_name: well-known name override (None = BUS_NAME). A
+                well-known name is a single global resource on the whole
+                session bus, not scoped per-connection like the object
+                path is - a second claimant doesn't fail or get its own
+                independent copy, it silently queues behind whichever
+                connection claimed it first. Tests that make a real D-Bus
+                round trip (not just calling methods on the Python object
+                directly) must each use a unique name here, or they will
+                all resolve to whichever instance claimed BUS_NAME first.
         """
+        self.bus_name_str = bus_name or self.BUS_NAME
         # The GLib main loop must be attached at connection time, not
         # later in run() - by the time run() called DBusGMainLoop(), the
         # SessionBus() connection below already existed with no main loop,
@@ -48,9 +58,9 @@ class FlowService(Object):
         # state leaking between multiple FlowService instances, e.g. in
         # tests.
         self.bus = bus or dbus.SessionBus(mainloop=DBusGMainLoop())
-        bus_name = dbus.service.BusName(self.BUS_NAME, bus=self.bus)
+        claimed_name = dbus.service.BusName(self.bus_name_str, bus=self.bus)
 
-        Object.__init__(self, bus_name, self.OBJECT_PATH)
+        Object.__init__(self, claimed_name, self.OBJECT_PATH)
 
         self._controller = FlowController(
             on_state_changed=self._on_state_changed,
