@@ -1,5 +1,64 @@
 # 💗 Pinky V3
 
+Hybrid local/online AI voice assistant with offline dictation engine (Pinky Flow).
+
+## Pinky Flow: Offline Voice Dictation
+
+Standalone dictation pipeline for Linux (no internet, no API keys required).
+
+**Status:** Phase 2 complete — 62 tests passing, ready to test on your device.
+
+### Quick Start
+
+```bash
+# Test the core pipeline (no hardware needed)
+python -m pytest tests/ -v
+
+# Record and transcribe (interactive)
+python3 << 'EOF'
+from flow.controller import FlowController
+c = FlowController(on_transcript=lambda t: print(f"Result: {t}"))
+c.start()
+import time; time.sleep(5)  # Speak for 5 seconds
+c.stop()
+EOF
+
+# Full D-Bus service (optional)
+python -m flow.service  # Runs service
+# In another terminal:
+pinky-flow toggle       # Start/stop recording
+```
+
+### Features
+
+- 🎤 Offline speech recognition (Faster-Whisper, quantized)
+- 🔇 Automatic silence trimming (Silero VAD)
+- 📋 Text to clipboard with one hotkey
+- 🔐 Private (no cloud, no API keys)
+- 🛠️ Pluggable backends (capture, STT, insertion, hotkeys)
+
+### Architecture
+
+```
+Hotkey (manual or xdg-desktop-portal)
+  ↓
+D-Bus Service (io.github.pinky.Flow)
+  ↓
+FlowController (state machine: idle → recording → processing → inserting)
+  ↓
+Audio Pipeline (capture → VAD → STT → clipboard)
+```
+
+### Configuration
+
+Edit `config.py` for microphone device, STT model, timeout settings.
+
+See [TESTING.md](TESTING.md) for full testing guide and troubleshooting.
+
+---
+
+## Pinky Agent (Original)
+
 Hybrid local/online AI voice assistant.
 
 ## Core
