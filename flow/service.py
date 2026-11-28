@@ -39,7 +39,15 @@ class FlowService(Object):
         Args:
             bus: D-Bus session bus (None = connect automatically)
         """
-        self.bus = bus or dbus.SessionBus()
+        # The GLib main loop must be attached at connection time, not
+        # later in run() - by the time run() called DBusGMainLoop(), the
+        # SessionBus() connection below already existed with no main loop,
+        # and exporting an Object onto it raised RuntimeError. Passing
+        # mainloop= explicitly (rather than set_as_default + relying on
+        # SessionBus() picking up global state) also avoids that global
+        # state leaking between multiple FlowService instances, e.g. in
+        # tests.
+        self.bus = bus or dbus.SessionBus(mainloop=DBusGMainLoop())
         bus_name = dbus.service.BusName(self.BUS_NAME, bus=self.bus)
 
         Object.__init__(self, bus_name, self.OBJECT_PATH)
@@ -182,8 +190,8 @@ class FlowService(Object):
     # ============================================================
 
     def run(self):
-        """Block and serve requests until SIGTERM or D-Bus disconnect."""
-        DBusGMainLoop(set_as_default=True)
+        """Block and serve requests until SIGTERM or D-Bus disconnect.
+        The main loop is already attached to self.bus (see __init__)."""
         threads_init()
 
         self._loop = GLib.MainLoop()
