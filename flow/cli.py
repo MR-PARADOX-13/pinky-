@@ -8,16 +8,16 @@ Usage:
     pinky-flow toggle      Start if idle, stop if recording
     pinky-flow state       Print current state
     pinky-flow watch       Watch for state/error/transcript signals
+    pinky-flow diagnose    Hardware + backend report, no D-Bus required
+
+dbus-python/PyGObject are imported lazily (inside FlowClient), not at
+module level: `diagnose` is a hardware/backend probe unrelated to D-Bus
+and must work even when those optional packages aren't installed.
 """
 
 import sys
 import argparse
 from typing import Optional
-
-import dbus
-from dbus.exceptions import DBusException
-from gi.repository import GLib
-from dbus.mainloop.glib import DBusGMainLoop
 
 
 class FlowClient:
@@ -32,6 +32,9 @@ class FlowClient:
         Args:
             start_service: if True and service not running, start it
         """
+        import dbus
+        from dbus.exceptions import DBusException
+
         self.bus = dbus.SessionBus()
         self.service = None
 
@@ -71,6 +74,9 @@ class FlowClient:
         Args:
             timeout: seconds to watch (0 = forever)
         """
+        from gi.repository import GLib
+        from dbus.mainloop.glib import DBusGMainLoop
+
         DBusGMainLoop(set_as_default=True)
         loop = GLib.MainLoop()
 
@@ -140,11 +146,31 @@ def main():
         help="Timeout in seconds (0 = forever)",
     )
 
+    diagnose_parser = subparsers.add_parser(
+        "diagnose", help="Hardware + backend report (no D-Bus/service required)"
+    )
+    diagnose_parser.add_argument(
+        "--json", action="store_true", help="Output machine-readable JSON"
+    )
+    diagnose_parser.add_argument(
+        "--model", default=None, help="Model size to benchmark (default: auto-recommended)"
+    )
+
     args = parser.parse_args()
 
     if not args.command:
         parser.print_help()
         sys.exit(1)
+
+    if args.command == "diagnose":
+        from flow.stt.diagnose import run_diagnosis, format_report
+        import json as json_module
+
+        report = run_diagnosis(model_size=args.model, as_json=args.json)
+        print(json_module.dumps(report, indent=2) if args.json else format_report(report))
+        return
+
+    from dbus.exceptions import DBusException
 
     try:
         client = FlowClient()

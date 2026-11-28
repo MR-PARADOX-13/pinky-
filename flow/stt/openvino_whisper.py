@@ -11,6 +11,7 @@ works (same guarantee as FasterWhisperSTT).
 """
 
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -65,7 +66,7 @@ class OpenVINOWhisperSTT:
         except Exception as error:
             if device == "CPU":
                 raise  # CPU is the last resort; no further fallback.
-            print(f"OpenVINO {device} unavailable ({error}); falling back to CPU")
+            print(f"OpenVINO {device} unavailable ({error}); falling back to CPU", file=sys.stderr)
             pipeline = ov_genai.WhisperPipeline(str(self.model_path), "CPU", **kwargs)
             self.device_used = "CPU"
             return pipeline
@@ -95,7 +96,7 @@ class OpenVINOWhisperSTT:
         except Exception as error:
             if self.device_used == "CPU":
                 raise
-            print(f"OpenVINO {self.device_used} inference failed ({error}); retrying on CPU")
+            print(f"OpenVINO {self.device_used} inference failed ({error}); retrying on CPU", file=sys.stderr)
             self.pipeline = self._load("CPU", None)
             result = self.pipeline.generate(audio, self._config(language, hotwords))
 

@@ -42,7 +42,7 @@ def test_gpu_load_failure_falls_back_to_cpu_and_is_visible(tmp_path, capsys):
 
         assert stt.device_used == "CPU"
         assert stt.requested_device == "GPU"
-        assert "falling back to CPU" in capsys.readouterr().out
+        assert "falling back to CPU" in capsys.readouterr().err
 
 
 def test_cpu_load_failure_raises(tmp_path):
@@ -142,4 +142,4 @@ def test_transcribe_falls_back_to_cpu_on_gpu_runtime_error(tmp_path, capsys):
 
         assert text == "fallback text"
         assert stt.device_used == "CPU"
-        assert "inference failed" in capsys.readouterr().out
+        assert "inference failed" in capsys.readouterr().err

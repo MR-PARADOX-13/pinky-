@@ -124,18 +124,31 @@ def test_scan_nvidia_never_raises_when_ctranslate2_throws():
     assert cuda_count == 0
 
 
-def test_scan_openvino_never_raises_when_not_installed():
-    scanner._openvino_cache = None  # reset memoization for this test
+@pytest.fixture
+def isolated_openvino_cache():
+    """Temporarily clears scan_openvino()'s memoization so a test can
+    exercise the 'not yet probed' path, then restores whatever real value
+    was cached before - never leaves it at None. Resetting to None and
+    leaving it there would force some *later* test's real scan.scan() to
+    construct a second openvino.Core() in this process, which segfaults
+    (see the module docstring in scanner.py); save/restore avoids that."""
+    original = scanner._openvino_cache
+    scanner._openvino_cache = None
+    try:
+        yield
+    finally:
+        scanner._openvino_cache = original
+
+
+def test_scan_openvino_never_raises_when_not_installed(isolated_openvino_cache):
     with patch.dict("sys.modules", {"openvino": None}):
         devices, has_npu = scanner.scan_openvino()
 
     assert devices == []
     assert has_npu is False
-    scanner._openvino_cache = None  # don't leak into other tests
 
 
-def test_scan_openvino_is_memoized(monkeypatch):
-    scanner._openvino_cache = None
+def test_scan_openvino_is_memoized(isolated_openvino_cache):
     calls = {"n": 0}
 
     def fake_read():
@@ -148,14 +161,12 @@ def test_scan_openvino_is_memoized(monkeypatch):
         scanner.scan_openvino()
 
     assert calls["n"] == 1  # only probed once, cached after that
-    scanner._openvino_cache = None
 
 
-def test_full_scan_never_raises_with_everything_missing(tmp_path):
+def test_full_scan_never_raises_with_everything_missing(tmp_path, isolated_openvino_cache):
     """The 'nothing on this machine' case: no GPU, no lspci, no nvidia-smi,
     no openvino importable, no /dev/accel*. Must return a valid, if empty,
     HardwareProfile — never an exception."""
-    scanner._openvino_cache = None
 
     with patch("flow.hardware.scanner.Path", side_effect=FileNotFoundError), \
          patch("flow.hardware.scanner.shutil.which", return_value=None), \
@@ -163,7 +174,6 @@ def test_full_scan_never_raises_with_everything_missing(tmp_path):
         profile = scanner.scan(model_cache_dir=str(tmp_path))
 
     assert isinstance(profile, HardwareProfile)
-    scanner._openvino_cache = None
 
 
 def test_profile_to_dict_is_json_serializable(tmp_path):
