@@ -38,6 +38,16 @@ class FlowClient:
         """
         import dbus
         from dbus.exceptions import DBusException
+        from dbus.mainloop.glib import DBusGMainLoop
+
+        # Must happen before dbus.SessionBus() below, which - like most
+        # dbus-python connections - is a shared, process-wide singleton:
+        # the mainloop is attached when that connection is first opened,
+        # not retroactively. watch() used to call this too late (after
+        # __init__ had already opened the connection with no mainloop),
+        # so add_signal_receiver always raised "must be attached to a
+        # main loop" from a cold process.
+        DBusGMainLoop(set_as_default=True)
 
         self.bus = dbus.SessionBus()
         self.service = None
@@ -94,9 +104,8 @@ class FlowClient:
             timeout: seconds to watch (0 = forever)
         """
         from gi.repository import GLib
-        from dbus.mainloop.glib import DBusGMainLoop
 
-        DBusGMainLoop(set_as_default=True)
+        # Mainloop is attached in __init__, before self.bus was opened.
         loop = GLib.MainLoop()
 
         def on_state_changed(old, new):
@@ -113,7 +122,7 @@ class FlowClient:
             signal_name="StateChanged",
             bus_name=self.BUS_NAME,
             path=self.OBJECT_PATH,
-            interface=self.INTERFACE,
+            dbus_interface=self.INTERFACE,
         )
 
         self.bus.add_signal_receiver(
@@ -121,7 +130,7 @@ class FlowClient:
             signal_name="Error",
             bus_name=self.BUS_NAME,
             path=self.OBJECT_PATH,
-            interface=self.INTERFACE,
+            dbus_interface=self.INTERFACE,
         )
 
         self.bus.add_signal_receiver(
@@ -129,7 +138,7 @@ class FlowClient:
             signal_name="TranscriptReady",
             bus_name=self.BUS_NAME,
             path=self.OBJECT_PATH,
-            interface=self.INTERFACE,
+            dbus_interface=self.INTERFACE,
         )
 
         if timeout > 0:
@@ -139,6 +148,48 @@ class FlowClient:
             loop.run()
         except KeyboardInterrupt:
             print("Stopped watching.")
+
+
+def _run_models_command(args) -> None:
+    """`pinky-flow models ...`: filesystem-only, no D-Bus/service needed
+    (flow/models/manager.py), same reasoning as `diagnose`."""
+    from flow.models.manager import (
+        CATALOG,
+        delete,
+        download,
+        get_active,
+        is_downloaded,
+        set_active,
+    )
+
+    command = args.models_command
+    if not command or command == "list":
+        active = get_active()
+        for name, entry in CATALOG.items():
+            marker = "*" if name == active else " "
+            status = "downloaded" if is_downloaded(name) else "not downloaded"
+            print(f"{marker} {name:<16} ~{entry.approx_size_mb} MB  {entry.language:<12} {status}")
+        return
+
+    if command == "download":
+        print(f"Downloading {args.name}...")
+
+        def progress(done, total):
+            if total:
+                pct = int(done * 100 / total)
+                print(f"\r{pct}% ({done}/{total} bytes)", end="", file=sys.stderr)
+            else:
+                print(f"\r{done} bytes", end="", file=sys.stderr)
+
+        path = download(args.name, progress=progress)
+        print(file=sys.stderr)
+        print(f"Done: {path}")
+    elif command == "delete":
+        delete(args.name)
+        print(f"Deleted {args.name}")
+    elif command == "use":
+        set_active(args.name)
+        print(f"Active model: {args.name or '(cleared - using config.WHISPER_MODEL)'}")
 
 
 def main():
@@ -160,7 +211,7 @@ def main():
     mode_parser.add_argument(
         "value",
         nargs="?",
-        choices=["clipboard", "review"],
+        choices=["clipboard", "insert", "review"],
         help="New mode (omit to print the current one)",
     )
 
@@ -183,6 +234,17 @@ def main():
         "--model", default=None, help="Model size to benchmark (default: auto-recommended)"
     )
 
+    models_parser = subparsers.add_parser(
+        "models", help="Manage STT models (no D-Bus/service required)"
+    )
+    models_sub = models_parser.add_subparsers(dest="models_command")
+    models_sub.add_parser("list", help="List the catalog with download/active status")
+    for action in ("download", "delete"):
+        p = models_sub.add_parser(action, help=f"{action.capitalize()} a model")
+        p.add_argument("name")
+    use_parser = models_sub.add_parser("use", help="Set the active model (omit name to clear)")
+    use_parser.add_argument("name", nargs="?", default=None)
+
     args = parser.parse_args()
 
     if not args.command:
@@ -195,6 +257,10 @@ def main():
 
         report = run_diagnosis(model_size=args.model, as_json=args.json)
         print(json_module.dumps(report, indent=2) if args.json else format_report(report))
+        return
+
+    if args.command == "models":
+        _run_models_command(args)
         return
 
     from dbus.exceptions import DBusException

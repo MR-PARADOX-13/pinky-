@@ -1,9 +1,8 @@
 """Text insertion backends: how dictated text gets into applications.
 
-Tries methods in order until one succeeds:
-1. xdg-desktop-portal RemoteDesktop (type keyboard)
-2. Clipboard + notification
-3. xclip/wl-copy + notification
+Ordered fallback chain (Phase 6): portal RemoteDesktop -> clipboard+notify.
+get_inserter() always returns an inserter with clipboard fallback when any
+clipboard tool exists.
 """
 
 from typing import Optional
@@ -30,22 +29,17 @@ class Inserter:
 
 
 def get_inserter() -> Inserter:
-    """Get the best available inserter for this desktop environment."""
-    # Try portal first (works on Wayland + X11 + locked-down desktops)
+    """Best available inserter. Portal is tried for direct insertion;
+    clipboard is always the guaranteed fallback floor when available."""
+    from flow.insert.clipboard import ClipboardInserter
+    from flow.insert.composite import CompositeInserter
+
+    clipboard = ClipboardInserter()
+    primary = None
     try:
         from flow.insert.portal import PortalInserter
-        return PortalInserter()
-    except ImportError:
-        pass
 
-    # Fallback to clipboard
-    try:
-        from flow.insert.clipboard import ClipboardInserter
-        return ClipboardInserter()
-    except ImportError:
-        pass
-
-    raise RuntimeError(
-        "No text insertion method available. "
-        "Install dbus-python for xdg-desktop-portal support."
-    )
+        primary = PortalInserter()
+    except Exception as error:
+        print(f"Portal inserter unavailable, using clipboard fallback: {error}")
+    return CompositeInserter(primary=primary, fallback=clipboard)

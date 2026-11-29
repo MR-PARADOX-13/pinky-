@@ -51,3 +51,9 @@ same pattern as `openvino_cpu`/`openvino_gpu` in
   support already present in the `ctranslate2` wheel everyone installs
   anyway — it never adds a new required dependency, and never activates
   without a real CUDA device detected.
+- **Phase 9, Smart Dictation (Mode 2)**: explicitly rejected — no
+  Ollama, no external API key, anywhere in the Flow dictation pipeline.
+  This matches Pinky Flow's own principle #1
+  (`docs/PINKY_FLOW_ARCHITECTURE.md` §1: "no network, no Ollama, no API
+  key and no account"). Only Mode 1 (Instant/Basic, `flow/text/basic.py`)
+  ships. `flow/text/smart.py` and the Mode 2 router are not built.

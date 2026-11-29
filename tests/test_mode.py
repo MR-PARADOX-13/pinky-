@@ -19,7 +19,7 @@ def test_save_then_load_round_trips(tmp_path):
 def test_save_mode_rejects_unknown_value(tmp_path):
     path = tmp_path / "flow-mode.txt"
     with pytest.raises(ValueError):
-        save_mode("insert", path)
+        save_mode("bogus", path)
 
 
 def test_load_mode_ignores_corrupt_file(tmp_path):

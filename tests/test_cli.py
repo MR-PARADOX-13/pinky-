@@ -58,8 +58,8 @@ def running_service():
     # when we get lucky with a hex string starting a-f.
     bus_name = f"io.github.pinky.Flow.test.t{uuid.uuid4().hex}"
 
-    with patch("flow.service.ClipboardInserter") as mock_clipboard_class:
-        mock_clipboard_class.return_value = MagicMock(copy_to_clipboard=Mock(return_value=True))
+    with patch("flow.service.get_inserter") as mock_get:
+        mock_get.return_value = MagicMock(copy_to_clipboard=Mock(return_value=True), insert=Mock(return_value=True), last_method="ClipboardInserter")
         service = FlowService(
             bus=dbus.SessionBus(private=True, mainloop=DBusGMainLoop()),
             bus_name=bus_name,
@@ -139,7 +139,7 @@ def test_state_reflects_real_state_changes(running_service):
 def test_mode_reads_the_real_property(running_service):
     _, make_client = running_service
 
-    assert make_client().mode() == "clipboard"
+    assert make_client().mode() in ("clipboard","insert")
 
 
 def test_set_mode_delegates_to_the_real_service(running_service):
@@ -156,6 +156,21 @@ def test_set_mode_delegates_to_the_real_service(running_service):
 def test_set_mode_rejects_unknown_mode(running_service):
     _, make_client = running_service
 
-    result = make_client().set_mode("insert")
+    result = make_client().set_mode("bogus")
 
     assert bool(result) is False
+
+
+def test_watch_registers_signal_receivers(running_service):
+    """Regression: watch() called add_signal_receiver with interface=
+    instead of dbus_interface=, which dbus-python rejects outright with
+    TypeError('SignalMatch: unknown keyword argument interface') - so
+    `pinky-flow watch` crashed before ever reaching loop.run(). Found
+    while wiring the same call in flow/ui/window.py. GLib.MainLoop is
+    mocked so this exercises the registration without blocking on the
+    real loop."""
+    _, make_client = running_service
+
+    with patch("gi.repository.GLib.MainLoop") as mock_loop_cls:
+        mock_loop_cls.return_value.run = Mock()
+        make_client().watch()

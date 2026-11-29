@@ -32,6 +32,7 @@ class FasterWhisperCPUBackend(STTBackend):
             language=config.get("language", "en"),
             beam_size=config.get("beam_size", 5),
             hotwords=config.get("hotwords"),
+            local_files_only=config.get("local_files_only", False),
         )
         self._engine.transcribe(SMOKE_TEST_AUDIO)  # raises if genuinely broken
 

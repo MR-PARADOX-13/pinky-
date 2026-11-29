@@ -6,7 +6,7 @@
 
 .pinky-indicator {
     background-color: white;
-    border-radius: 10px;
+    border-radius: 12px;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.8);
 }
 
@@ -18,21 +18,24 @@
     border-radius: 6px;
 }
 
+/* Muted palette from docs/UI_UX_DESIGN_SCHEMA.md tokens (--success/--warning/--danger)
+ * in place of the stock stoplight hex values - same 3 states, "restrained accent" per
+ * the schema's own recording-state requirement. */
 .pinky-dot-recording {
-    background-color: #2ecc71;
+    background-color: #23864B;
 }
 
 .pinky-dot-processing {
-    background-color: #f39c12;
+    background-color: #D99B42;
 }
 
 .pinky-dot-completed {
-    background-color: #e74c3c;
+    background-color: #E05252;
 }
 
 .pinky-bubble {
     background-color: white;
-    border-radius: 10px;
+    border-radius: 12px;
     padding: 10px;
     spacing: 6px;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
@@ -44,12 +47,12 @@
 }
 
 .pinky-copy-button {
-    background-color: #2ecc71;
+    background-color: #23864B;
     color: white;
     border-radius: 6px;
     padding: 4px 10px;
 }
 
 .pinky-copy-button:hover {
-    background-color: #27ae60;
+    background-color: #1C6B3D;
 }

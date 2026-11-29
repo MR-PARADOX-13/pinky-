@@ -27,6 +27,8 @@ from config import (
     VOCABULARY_PATH,
     REPLACEMENTS_PATH,
     FUZZY_MATCH_THRESHOLD,
+    ENABLE_FILLER_REMOVAL,
+    ENABLE_SPOKEN_PUNCTUATION,
 )
 
 from flow.audio.capture import AudioCapture, MicrophoneError
@@ -35,6 +37,8 @@ from flow.hardware import scan as scan_hardware
 from flow.stt.selector import STTSelector
 from flow.vocabulary import load_vocabulary, load_vocabulary_list
 from flow.replacements import load_replacements, apply_replacements, fuzzy_correct
+from flow.text.basic import format_basic
+from flow.models.manager import get_active_model_path
 
 
 class State(Enum):
@@ -173,17 +177,24 @@ class FlowController:
         the best working backend on first use (see flow/stt/selector.py);
         WHISPER_MODEL in config.py is the explicit, user-overridable model
         size - recommend_model_size() is advisory only, surfaced by
-        `pinky-flow diagnose`, never applied automatically here."""
+        `pinky-flow diagnose`, never applied automatically here. A model
+        picked via the Model Manager (flow/models/manager.py, Phase 12)
+        takes precedence over WHISPER_MODEL if one is active and actually
+        downloaded; otherwise this is unchanged from before Phase 12."""
         if self._selector is None:
+            active_model_path = get_active_model_path()
+            model = str(active_model_path) if active_model_path else WHISPER_MODEL
+
             profile = scan_hardware()
             self._selector = STTSelector(profile, on_log=print)
             self._selector.select_and_load(
-                WHISPER_MODEL,
+                model,
                 config={
                     "compute_type": WHISPER_COMPUTE_TYPE,
                     "language": WHISPER_LANGUAGE,
                     "beam_size": WHISPER_BEAM_SIZE,
                     "hotwords": self._vocabulary,
+                    "local_files_only": active_model_path is not None,
                 },
             )
 
@@ -192,6 +203,11 @@ class FlowController:
             text = apply_replacements(text, self._replacements)
             if FUZZY_MATCH_THRESHOLD is not None:
                 text = fuzzy_correct(text, self._vocabulary_list, threshold=FUZZY_MATCH_THRESHOLD)
+            text = format_basic(
+                text,
+                remove_fillers=ENABLE_FILLER_REMOVAL,
+                spoken_punctuation=ENABLE_SPOKEN_PUNCTUATION,
+            )
             self._set_state(State.INSERTING)
             self.on_transcript(text)
             return text

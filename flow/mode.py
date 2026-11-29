@@ -1,10 +1,8 @@
 """Output mode: how a completed transcript is delivered.
 
-clipboard (default): copied to the clipboard automatically; the
-    indicator's pop-up says "Text copied to clipboard".
-review: nothing is copied or typed automatically. The transcript rides
-    on the existing TranscriptReady D-Bus signal; the GNOME Shell
-    indicator shows it in a review bubble with its own Copy button.
+clipboard (default): copied to clipboard automatically.
+insert: try direct insertion (portal spike/fallback chain), else clipboard+notify.
+review: no automatic delivery; TranscriptReady is shown for manual copy/insert.
 """
 
 from pathlib import Path
@@ -12,7 +10,7 @@ from typing import Optional
 
 from config import OUTPUT_MODE_PATH, DEFAULT_OUTPUT_MODE
 
-VALID_MODES = ("clipboard", "review")
+VALID_MODES = ("clipboard", "insert", "review")
 
 
 def load_mode(path: Optional[Path] = None) -> str:

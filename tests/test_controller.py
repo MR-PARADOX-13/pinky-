@@ -263,7 +263,34 @@ def test_transcript_callback():
                 mock_trim.return_value = fake_audio
                 controller.stop()
 
-            assert "hello world" in transcripts
+            # Phase 5's format_basic() capitalises and terminates
+            # sentences (flow/text/basic.py), so the delivered text
+            # isn't the backend's raw output verbatim.
+            assert "Hello world." in transcripts
+
+
+def test_transcript_passes_through_format_basic():
+    """Regression: _transcribe() must run the STT/replacements/fuzzy
+    output through format_basic() (flow/text/basic.py), not just the
+    raw backend transcript."""
+    transcripts = []
+    controller = FlowController(on_transcript=lambda text: transcripts.append(text))
+
+    with patch("flow.controller.AudioCapture") as mock_capture_class:
+        with patch("flow.controller.scan_hardware"), \
+             patch("flow.controller.STTSelector") as mock_selector_class:
+            _mock_selector(mock_selector_class, transcript="the the cat sat")
+
+            mock_capture = MagicMock()
+            mock_capture_class.return_value = mock_capture
+            fake_audio = np.random.normal(0, 0.1, 16000).astype(np.float32)
+            mock_capture.stop.return_value = fake_audio
+
+            controller.start()
+            with patch("flow.controller.trim_silence", return_value=fake_audio):
+                controller.stop()
+
+            assert transcripts == ["The cat sat."]
 
 
 def test_transcribe_scans_hardware_and_selects_backend_only_once():

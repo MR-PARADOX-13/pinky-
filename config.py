@@ -76,10 +76,37 @@ REPLACEMENTS_PATH = Path.home() / ".config" / "pinky" / "replacements.txt"
 FUZZY_MATCH_THRESHOLD = 0.75
 
 # ------------------------------------------------------------
+# TEXT FORMATTING (flow/text/basic.py - Mode 1 "Instant" output)
+# ------------------------------------------------------------
+
+# Both off by default: "um"/"uh" and "comma"/"new line" etc. are real
+# English words too, so turning these on risks eating/mangling content
+# the user actually meant to say (docs/PINKY_FLOW_ARCHITECTURE.md §4).
+ENABLE_FILLER_REMOVAL = False
+ENABLE_SPOKEN_PUNCTUATION = False
+
+# ------------------------------------------------------------
+# MODEL MANAGER (flow/models/manager.py)
+# ------------------------------------------------------------
+
+# Per docs/PINKY_FLOW_ARCHITECTURE.md §7: $XDG_DATA_HOME, not repo-relative -
+# this one's new in Phase 12, not stuck with BASE_DIR's existing shortcut.
+MODELS_DIR = (
+    Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    / "pinky" / "models"
+)
+
+# User-editable only via `pinky-flow models use <name>` / the Preferences
+# UI, never by hand: the active Model Manager choice, if any. Missing =
+# use WHISPER_MODEL above (today's default, unchanged for anyone who
+# never touches the model manager).
+ACTIVE_MODEL_PATH = Path.home() / ".config" / "pinky" / "active-model.txt"
+
+# ------------------------------------------------------------
 # OUTPUT MODE (how a completed transcript is delivered - flow/mode.py)
 # ------------------------------------------------------------
 
-# User-editable: "clipboard" or "review". Created with the default on first run.
+# User-editable: "clipboard", "insert", or "review". Created with default on first run.
 OUTPUT_MODE_PATH = Path.home() / ".config" / "pinky" / "flow-mode.txt"
 DEFAULT_OUTPUT_MODE = "clipboard"
 

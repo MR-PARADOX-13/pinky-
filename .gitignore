@@ -1,12 +1,10 @@
 # ============================================================
 # Pinky Hybrid Voice Agent
-# ============================================================
 
 # Secrets
 .env
 .env.*
 !.env.example
-
 *.pem
 *.key
 *.secret
@@ -14,7 +12,6 @@ secrets/
 credentials/
 credentials.json
 service-account.json
-
 # Python
 __pycache__/
 *.py[cod]
@@ -26,18 +23,15 @@ __pycache__/
 *.egg-info/
 .coverage
 htmlcov/
-
 # Virtual environments
 .venv/
 venv/
 env/
 ENV/
 .kokoro-intel-venv/
-
 # Logs
 logs/
 *.log
-
 # Generated audio
 *.wav
 !tests/fixtures/*.wav
@@ -45,12 +39,10 @@ logs/
 *.flac
 *.ogg
 *.m4a
-
 # Databases
 *.db
 *.sqlite
 *.sqlite3
-
 # Runtime/generated data
 data/screenshots/
 data/recordings/
@@ -58,7 +50,6 @@ data/tmp/
 data/downloads/
 data/papers/
 data/cache/
-
 # AI model binaries
 *.onnx
 *.onnx.data
@@ -68,36 +59,31 @@ data/cache/
 *.safetensors
 *.gguf
 *.ggml
-
 # Model directories
 models/kokoro-82m-int8-ov
 models/whisper-*-int8-ov
 models/.ov_cache
 models_data/
-
 # Temporary files
 *.tmp
 *.temp
 *.swp
 *.swo
 *~
-
 # IDE
 .vscode/
 .idea/
 *.code-workspace
-
 # OS
 .DS_Store
 Thumbs.db
-
 # Historical development files
 archive/
-
 # Generated exports
 *.zip
 *.tar
 *.tar.gz
-
 # Benchmark outputs (summaries go in docs/BENCHMARKS.md)
 benchmarks/results/
+# Local reference media copies
+assets/animation/frame_*.png

@@ -24,8 +24,10 @@ from dbus.mainloop.glib import DBusGMainLoop, threads_init
 from gi.repository import GLib
 
 from config import HOTKEY_DEBOUNCE_SECONDS, HOTKEY_ENABLE_PORTAL
+from core.permissions import PermissionManager
+from flow.commands import build_default_skills, match_skill, split_command
 from flow.controller import FlowController, State
-from flow.insert.clipboard import ClipboardInserter
+from flow.insert import get_inserter
 from flow.hotkeys import get_hotkey_manager
 from flow.hotkeys.status import write_status
 from flow.mode import load_mode, save_mode, VALID_MODES
@@ -87,8 +89,10 @@ class FlowService(Object):
             on_transcript=self._on_transcript,
         )
         self._state = State.IDLE
-        self._clipboard = None  # lazy: constructed on first clipboard-mode transcript
+        self._inserter = None  # lazy: constructed on first auto-delivery transcript
         self._mode = load_mode()
+        self._skills = build_default_skills(self)
+        self._permissions = PermissionManager(confirm_callback=self._confirm_command)
 
         self._hotkey_manager = None
         self._last_hotkey_toggle_at = 0.0
@@ -262,7 +266,8 @@ class FlowService(Object):
         self.Error(message)
 
     def _on_transcript(self, text: str):
-        """Transcription ready: signal it, then deliver it per the
+        """Transcription ready: check for a command-mode utterance
+        (flow/commands.py), then signal and deliver the result per the
         current output mode. TranscriptReady always carries the real
         transcript regardless of mode or delivery outcome, so a
         listening client (the GNOME Shell indicator, `pinky-flow
@@ -276,21 +281,65 @@ class FlowService(Object):
         recording - the controller stays at INSERTING until told this
         delivery step is done.
         """
+        command_text = split_command(text)
+        if command_text is not None:
+            result = self._run_command(command_text)
+            if result is not None:
+                text = result
+            # else: unmatched - fall through and deliver the ORIGINAL
+            # text below, completely unchanged. This (not any denylist)
+            # is what guarantees a phrase like "pinky command delete
+            # all files" can never execute anything: no match means no
+            # different code path at all, just normal dictation delivery.
+
         self.TranscriptReady(text)
 
         try:
-            if self._mode == "clipboard":
-                if self._clipboard is None:
-                    self._clipboard = ClipboardInserter()
-                success = self._clipboard.copy_to_clipboard(text)
-                status = "copied" if success else "copy failed, see above"
-                print(f"[clipboard] {status}: {text!r}", file=sys.stderr)
+            if self._mode in ("clipboard", "insert"):
+                if self._inserter is None:
+                    self._inserter = get_inserter()
+                if self._mode == "clipboard":
+                    success = self._inserter.copy_to_clipboard(text)
+                    status = "copied" if success else "copy failed, see above"
+                    print(f"[clipboard] {status}: {text!r}", file=sys.stderr)
+                else:
+                    success = self._inserter.insert(text)
+                    method = getattr(self._inserter, "last_method", "unknown")
+                    status = f"delivered via {method}" if success else "delivery failed"
+                    print(f"[insert] {status}: {text!r}", file=sys.stderr)
             else:
                 print(f"[review] awaiting review: {text!r}", file=sys.stderr)
         except Exception as error:
             print(f"Output delivery failed ({error}): {text!r}", file=sys.stderr)
         finally:
             self._controller.finish()
+
+    def _run_command(self, command_text: str) -> Optional[str]:
+        """Matches `command_text` against Flow's own registered skills
+        (flow/commands.py) and executes on a hit. Returns a short
+        status string to deliver in place of the raw transcript, or
+        None if nothing matched - the caller then delivers the
+        original, unmodified text instead."""
+        name = match_skill(command_text, self._skills)
+        if name is None:
+            return None
+
+        if self._permissions.requires_confirmation(name) and not self._permissions.confirm(name):
+            return f"Command cancelled: {name}"
+
+        try:
+            self._skills.execute(name)
+            return f"Command executed: {name}"
+        except Exception as error:
+            return f"Command failed ({error}): {name}"
+
+    def _confirm_command(self, description: str) -> bool:
+        # shortcut: no interactive confirmation surface exists yet
+        # (flow/ui/ has no modal for this) - fail closed rather than
+        # silently running something that needed a yes. Replace once
+        # flow/ui/ gets a real confirmation dialog wired to this.
+        print(f"[command] confirmation required, no UI surface yet - denying: {description}", file=sys.stderr)
+        return False
 
     # ============================================================
     # Main Loop

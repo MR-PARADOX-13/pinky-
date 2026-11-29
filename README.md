@@ -27,6 +27,7 @@ EOF
 python -m flow.service  # Runs service
 # In another terminal:
 pinky-flow toggle       # Start/stop recording
+pinky-flow-ui           # GTK4/Libadwaita window: start/stop, output mode, preferences
 ```
 
 ### Features
@@ -36,6 +37,8 @@ pinky-flow toggle       # Start/stop recording
 - 📋 Text to clipboard with one hotkey
 - 🔐 Private (no cloud, no API keys)
 - 🛠️ Pluggable backends (capture, STT, insertion, hotkeys)
+- 🪟 GTK4/Libadwaita window + floating indicator (GNOME Shell extension)
+- 🗣️ Command mode: say "pinky command switch to review mode" — deterministic matching, no LLM
 
 ### Architecture
 

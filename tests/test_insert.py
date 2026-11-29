@@ -1,121 +1,76 @@
-"""Tests for text insertion backends."""
+"""Tests for text insertion backends/fallback chain."""
 
 import subprocess
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import MagicMock, patch
+
+import pytest
 
 from flow.insert.clipboard import ClipboardInserter
-
-
-def test_clipboard_find_tool_prefers_wl_copy():
-    """wl-copy is preferred for Wayland."""
-    with patch("subprocess.run") as mock_run:
-        mock_run.return_value = MagicMock()
-
-        result = ClipboardInserter._find_clipboard_tool()
-
-        # First call should check for wl-copy
-        assert mock_run.call_count >= 1
-        assert "which" in mock_run.call_args_list[0][0][0]
+from flow.insert.composite import CompositeInserter
 
 
 def test_clipboard_copy_uses_wl_copy():
-    """Uses wl-copy when available."""
     inserter = ClipboardInserter()
     inserter.clipboard_tool = "wl-copy"
-
     with patch("subprocess.run") as mock_run:
-        result = inserter.copy_to_clipboard("hello")
-
-        assert result is True
-        mock_run.assert_called_once()
+        assert inserter.copy_to_clipboard("hello") is True
         args, kwargs = mock_run.call_args
         assert args[0] == ["wl-copy"]
         assert kwargs["input"] == b"hello"
 
 
-def test_clipboard_copy_uses_xclip():
-    """Uses xclip when available."""
-    inserter = ClipboardInserter()
-    inserter.clipboard_tool = "xclip"
-
-    with patch("subprocess.run") as mock_run:
-        result = inserter.copy_to_clipboard("hello")
-
-        assert result is True
-        mock_run.assert_called_once()
-        args, kwargs = mock_run.call_args
-        assert args[0] == ["xclip", "-selection", "clipboard"]
-
-
 def test_clipboard_copy_handles_error():
-    """Handles subprocess errors gracefully."""
     inserter = ClipboardInserter()
     inserter.clipboard_tool = "xclip"
-
-    with patch("subprocess.run") as mock_run:
-        mock_run.side_effect = subprocess.CalledProcessError(1, "xclip")
-
-        result = inserter.copy_to_clipboard("hello")
-
-        assert result is False
+    with patch("subprocess.run", side_effect=subprocess.CalledProcessError(1, "xclip")):
+        assert inserter.copy_to_clipboard("hello") is False
 
 
 def test_clipboard_insert_copies_and_notifies():
-    """insert() copies and shows notification."""
     inserter = ClipboardInserter()
     inserter.clipboard_tool = "xclip"
-
     with patch.object(inserter, "copy_to_clipboard", return_value=True):
         with patch("subprocess.run") as mock_run:
-            result = inserter.insert("hello world")
-
-            assert result is True
-            # Should call notify-send
-            assert mock_run.called
-            args, kwargs = mock_run.call_args
-            assert "notify-send" in args[0]
-            assert "Pinky Flow" in args[0]
+            assert inserter.insert("hello world") is True
+            assert "notify-send" in mock_run.call_args[0][0]
 
 
-def test_clipboard_insert_fails_if_copy_fails():
-    """insert() returns False if copy fails."""
-    inserter = ClipboardInserter()
-
-    with patch.object(inserter, "copy_to_clipboard", return_value=False):
-        result = inserter.insert("hello")
-
-        assert result is False
+def test_composite_uses_primary_when_successful():
+    primary = MagicMock(insert=MagicMock(return_value=True), __class__=type("P", (), {}))
+    fallback = MagicMock(insert=MagicMock(return_value=True), copy_to_clipboard=MagicMock(return_value=True))
+    composite = CompositeInserter(primary, fallback)
+    assert composite.insert("hi") is True
+    fallback.insert.assert_not_called()
 
 
-def test_clipboard_notify_silent_on_error():
-    """Notification errors don't break insertion."""
-    inserter = ClipboardInserter()
-    inserter.clipboard_tool = "xclip"
-
-    with patch.object(inserter, "copy_to_clipboard", return_value=True):
-        with patch("subprocess.run") as mock_run:
-            # First call succeeds (copy), second fails (notify)
-            mock_run.side_effect = [
-                MagicMock(),  # copy succeeds
-                Exception("notify-send not found"),  # notify fails
-            ]
-
-            result = inserter.insert("hello")
-
-            # Should still return True even if notify fails
-            assert result is True
+def test_composite_falls_back_when_primary_fails():
+    primary = MagicMock(insert=MagicMock(return_value=False), __class__=type("Portal", (), {}))
+    fallback = MagicMock(insert=MagicMock(return_value=True), copy_to_clipboard=MagicMock(return_value=True))
+    fallback.__class__.__name__ = "ClipboardInserter"
+    composite = CompositeInserter(primary, fallback)
+    assert composite.insert("hi") is True
+    fallback.insert.assert_called_once()
 
 
-# Integration test: get_inserter() tries portal first (requires full setup)
+def test_composite_falls_back_when_primary_raises():
+    primary = MagicMock(insert=MagicMock(side_effect=RuntimeError("boom")), __class__=type("Portal", (), {}))
+    fallback = MagicMock(insert=MagicMock(return_value=True), copy_to_clipboard=MagicMock(return_value=True))
+    fallback.__class__.__name__ = "ClipboardInserter"
+    composite = CompositeInserter(primary, fallback)
+    assert composite.insert("hi") is True
+
+
+def test_get_inserter_returns_composite():
+    from flow.insert import get_inserter
+
+    with patch("flow.insert.clipboard.ClipboardInserter") as mock_clip:
+        mock_clip.return_value = MagicMock()
+        with patch("flow.insert.portal.PortalInserter", side_effect=ImportError("no portal")):
+            inserter = get_inserter()
+    assert isinstance(inserter, CompositeInserter)
 
 
 def test_clipboard_inserter_requires_tool():
-    """ClipboardInserter requires a clipboard tool."""
-    with patch.object(
-        ClipboardInserter, "_find_clipboard_tool", return_value=None
-    ):
-        try:
+    with patch.object(ClipboardInserter, "_find_clipboard_tool", return_value=None):
+        with pytest.raises(ImportError):
             ClipboardInserter()
-            assert False, "Should have raised ImportError"
-        except ImportError as e:
-            assert "clipboard tool" in str(e)

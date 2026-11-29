@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Pinky Flow
+Comment=Offline voice dictation — start/stop, output mode, preferences
+Exec=pinky-flow-ui
+Icon=io.github.pinky.FlowUI
+Terminal=false
+Categories=Utility;Accessibility;

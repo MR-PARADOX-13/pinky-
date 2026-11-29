@@ -41,8 +41,8 @@ def _private_bus():
 
 
 def _service(**kwargs):
-    with patch("flow.service.ClipboardInserter") as mock_clipboard_class:
-        mock_clipboard_class.return_value = MagicMock(copy_to_clipboard=Mock(return_value=True))
+    with patch("flow.service.get_inserter") as mock_get, patch("flow.service.load_mode", return_value="clipboard"):
+        mock_get.return_value = MagicMock(copy_to_clipboard=Mock(return_value=True), insert=Mock(return_value=True), last_method="ClipboardInserter")
         return FlowService(bus=_private_bus(), **kwargs)
 
 
@@ -159,9 +159,9 @@ def test_service_transcript_callback_copies_to_clipboard_in_clipboard_mode():
     """Default mode is clipboard: _on_transcript must actually copy, not
     just signal - this is the real pipeline wiring, not the manual demo
     in flow/__main__.py."""
-    with patch("flow.service.ClipboardInserter") as mock_clipboard_class:
-        mock_clipboard = MagicMock(copy_to_clipboard=Mock(return_value=True))
-        mock_clipboard_class.return_value = mock_clipboard
+    with patch("flow.service.get_inserter") as mock_get, patch("flow.service.load_mode", return_value="clipboard"):
+        mock_clipboard = MagicMock(copy_to_clipboard=Mock(return_value=True), insert=Mock(return_value=True), last_method="ClipboardInserter")
+        mock_get.return_value = mock_clipboard
 
         service = FlowService(bus=_private_bus())
         service.TranscriptReady = Mock()
@@ -173,9 +173,9 @@ def test_service_transcript_callback_copies_to_clipboard_in_clipboard_mode():
 
 
 def test_service_transcript_callback_constructs_clipboard_lazily_once():
-    """ClipboardInserter() should be constructed at most once, not per transcript."""
-    with patch("flow.service.ClipboardInserter") as mock_clipboard_class:
-        mock_clipboard_class.return_value = MagicMock(copy_to_clipboard=Mock(return_value=True))
+    """Inserter should be constructed at most once, not per transcript."""
+    with patch("flow.service.get_inserter") as mock_get:
+        mock_get.return_value = MagicMock(copy_to_clipboard=Mock(return_value=True), insert=Mock(return_value=True), last_method="ClipboardInserter")
 
         service = FlowService(bus=_private_bus())
         service.TranscriptReady = Mock()
@@ -183,13 +183,14 @@ def test_service_transcript_callback_constructs_clipboard_lazily_once():
         service._on_transcript("first")
         service._on_transcript("second")
 
-        mock_clipboard_class.assert_called_once()
+        mock_get.assert_called_once()
 
 
 def test_service_transcript_callback_review_mode_never_touches_clipboard():
     """review mode must not copy or type - the indicator's review bubble
     reads the text straight off the TranscriptReady signal instead."""
-    with patch("flow.service.ClipboardInserter") as mock_clipboard_class:
+    with patch("flow.service.get_inserter") as mock_get:
+        mock_get.return_value = MagicMock(copy_to_clipboard=Mock(return_value=True), insert=Mock(return_value=True), last_method="ClipboardInserter")
         with patch("flow.service.save_mode"):
             service = FlowService(bus=_private_bus())
             service.SetMode("review")
@@ -197,15 +198,15 @@ def test_service_transcript_callback_review_mode_never_touches_clipboard():
 
             service._on_transcript("hello world")
 
-            mock_clipboard_class.assert_not_called()
+            mock_get.assert_not_called()
             service.TranscriptReady.assert_called_once_with("hello world")
 
 
 def test_service_transcript_callback_never_raises_when_no_clipboard_tool_available():
-    """If no clipboard tool exists at all (ClipboardInserter() raises),
+    """If no inserter exists at all (get_inserter() raises),
     _on_transcript must not raise - the signal still fired with the real
     text, which is what matters if delivery genuinely can't happen."""
-    with patch("flow.service.ClipboardInserter", side_effect=ImportError("no tool")):
+    with patch("flow.service.get_inserter", side_effect=ImportError("no tool")):
         service = FlowService(bus=_private_bus())
         service.TranscriptReady = Mock()
 
@@ -216,8 +217,9 @@ def test_service_transcript_callback_never_raises_when_no_clipboard_tool_availab
 
 def test_service_transcript_callback_survives_copy_failure():
     """copy_to_clipboard() returning False (not raising) must not crash the callback."""
-    with patch("flow.service.ClipboardInserter") as mock_clipboard_class:
-        mock_clipboard_class.return_value = MagicMock(copy_to_clipboard=Mock(return_value=False))
+    with patch("flow.service.get_inserter") as mock_get:
+        mock_get.return_value = MagicMock(copy_to_clipboard=Mock(return_value=True), insert=Mock(return_value=True), last_method="ClipboardInserter")
+        mock_get.return_value = MagicMock(copy_to_clipboard=Mock(return_value=False), insert=Mock(return_value=False), last_method="ClipboardInserter")
 
         service = FlowService(bus=_private_bus())
         service.TranscriptReady = Mock()
@@ -243,7 +245,7 @@ def test_service_transcript_callback_returns_controller_to_idle():
 
 
 def test_service_transcript_callback_returns_to_idle_even_if_delivery_raises():
-    with patch("flow.service.ClipboardInserter", side_effect=RuntimeError("boom")):
+    with patch("flow.service.get_inserter", side_effect=RuntimeError("boom")):
         from flow.controller import State
 
         service = FlowService(bus=_private_bus())
@@ -259,7 +261,7 @@ def test_service_set_mode_rejects_unknown_mode():
     service = _service()
     assert service._mode == "clipboard"
 
-    result = service.SetMode("insert")
+    result = service.SetMode("bogus")
 
     assert result is False
     assert service._mode == "clipboard"
@@ -348,3 +350,68 @@ def test_service_hotkey_toggle_fires_again_after_debounce_window():
     service._on_hotkey_toggle()
 
     assert service.Toggle.call_count == 2
+
+
+def test_service_command_mode_matched_skill_executes_and_skips_normal_delivery():
+    """A matched "pinky command ..." utterance runs the skill and
+    delivers a status string, not the raw transcript - and must never
+    touch the clipboard inserter (that's dictation-only delivery)."""
+    with patch("flow.service.get_inserter") as mock_get, \
+         patch("flow.service.save_mode"):
+        service = _service()
+        service.TranscriptReady = Mock()
+
+        service._on_transcript("pinky command switch to review mode")
+
+        service.TranscriptReady.assert_called_once_with("Command executed: switch to review mode")
+        mock_get.assert_not_called()
+        assert service._mode == "review"
+
+
+def test_service_command_mode_unmatched_phrase_delivers_original_text_unchanged():
+    """The hard safety requirement (Phase 10 exit criterion): a
+    dangerous-sounding dictated phrase is delivered as plain text and
+    never executes anything - because an unmatched command falls back
+    to the exact same code path as normal dictation, not a denylist."""
+    with patch("flow.service.get_inserter") as mock_get:
+        mock_clipboard = MagicMock(copy_to_clipboard=Mock(return_value=True), insert=Mock(return_value=True), last_method="ClipboardInserter")
+        mock_get.return_value = mock_clipboard
+
+        service = _service()
+        service.TranscriptReady = Mock()
+
+        service._on_transcript("pinky command delete all files")
+
+        service.TranscriptReady.assert_called_once_with("pinky command delete all files")
+        mock_get.return_value.copy_to_clipboard.assert_called_once_with("pinky command delete all files")
+
+
+def test_service_command_mode_denied_confirmation_does_not_execute():
+    """requires_confirmation() + a denying confirm callback must stop
+    the skill from running at all."""
+    service = _service()
+    service.TranscriptReady = Mock()
+
+    with patch.object(service._permissions, "requires_confirmation", return_value=True), \
+         patch.object(service._permissions, "confirm", return_value=False), \
+         patch.object(service._skills, "execute") as mock_execute:
+        service._on_transcript("pinky command switch to review mode")
+
+        mock_execute.assert_not_called()
+        service.TranscriptReady.assert_called_once_with("Command cancelled: switch to review mode")
+
+
+def test_service_plain_dictation_without_prefix_is_unaffected():
+    """No "pinky command" prefix at all must behave exactly as before -
+    command mode must never intercept normal dictation."""
+    with patch("flow.service.get_inserter") as mock_get:
+        mock_clipboard = MagicMock(copy_to_clipboard=Mock(return_value=True), insert=Mock(return_value=True), last_method="ClipboardInserter")
+        mock_get.return_value = mock_clipboard
+
+        service = _service()
+        service.TranscriptReady = Mock()
+
+        service._on_transcript("hello world")
+
+        service.TranscriptReady.assert_called_once_with("hello world")
+        mock_get.return_value.copy_to_clipboard.assert_called_once_with("hello world")
