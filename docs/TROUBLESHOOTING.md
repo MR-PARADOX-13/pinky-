@@ -112,7 +112,7 @@ To remove the boxes right away: `gnome-extensions disable pinky-flow-indicator@p
     gnome-extensions info pinky-flow-indicator@pinky.local
     systemctl --user status pinky-flow
 
-The indicator is hidden while idle by design, and while a fullscreen app is in front. To keep it visible while idle, put `{"idle_visible": true}` in `~/.config/pinky/indicator.json`, then turn the extension off and on (settings are read when it is enabled).
+The indicator is hidden while idle by design, and while a fullscreen app is in front unless `"show_fullscreen": true` is set. To keep it visible while idle, put `{"idle_visible": true}` in `~/.config/pinky/indicator.json`, then turn the extension off and on (settings are read when it is enabled).
 
 **"Pinky Flow stopped".** The service exited during a dictation. Start it again with `systemctl --user start pinky-flow` and check its log (below).
 

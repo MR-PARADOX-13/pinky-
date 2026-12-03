@@ -18,26 +18,41 @@ export const DEFAULTS = Object.freeze({
     idle_visible: false,   // show the green "ready" button while idle
     success_ms: 2500,      // how long a result (and its message) stays
     error_ms: 3500,
-    reduced_motion: 'system', // system | on | off
+    reduced_motion: 'system', // system | on | off (true/false accepted)
+    show_fullscreen: false, // also draw over fullscreen apps
     theme: 'pinky-classic',
 });
 
-const POSITIONS = ['bottom-center', 'bottom-left', 'bottom-right', 'top-center', 'top-left', 'top-right'];
+const POSITIONS = ['bottom-center', 'bottom-left', 'bottom-right', 'top-center', 'top-left', 'top-right',
+    'center-left', 'center-right'];
+// Single-word positions: "right"/"left" mean the middle of that screen edge.
+const POSITION_ALIASES = {right: 'center-right', left: 'center-left', top: 'top-center', bottom: 'bottom-center'};
 const THEMES = ['pinky-classic'];
 const RANGES = {
     size: [48, 160], margin: [0, 200], speed: [0.25, 4], glow: [0, 1],
     sensitivity: [0.25, 4], success_ms: [200, 5000], error_ms: [1000, 15000],
 };
 
-/* Unknown keys are ignored, bad values fall back to the default, numbers are
- * clamped. `corner` is the old indicator-position.json key. */
+/* camelCase keys are read as snake_case; unknown keys are reported and
+ * ignored, bad values fall back to the default, numbers are clamped.
+ * `corner` is the old indicator-position.json key. */
 export function validateConfig(raw) {
     const config = {...DEFAULTS};
     const problems = [];
-    if (!raw || typeof raw !== 'object')
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw))
         return {config, problems: raw === undefined ? [] : ['config is not a JSON object']};
+    raw = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k.replace(/[A-Z]/g, c => `_${c.toLowerCase()}`), v]));
     if (typeof raw.corner === 'string' && raw.position === undefined)
-        raw = {...raw, position: raw.corner};
+        raw.position = raw.corner;
+    delete raw.corner;
+    if (typeof raw.position === 'string')
+        raw.position = POSITION_ALIASES[raw.position] ?? raw.position;
+    if (typeof raw.reduced_motion === 'boolean')
+        raw.reduced_motion = raw.reduced_motion ? 'on' : 'off';
+    for (const key of Object.keys(raw)) {
+        if (!(key in DEFAULTS))
+            problems.push(`${key}: unknown setting, ignored`);
+    }
     for (const [key, [lo, hi]] of Object.entries(RANGES)) {
         if (raw[key] === undefined)
             continue;
@@ -50,7 +65,7 @@ export function validateConfig(raw) {
         if (config[key] !== n)
             problems.push(`${key}: clamped to ${config[key]}`);
     }
-    for (const key of ['shadow', 'idle_visible']) {
+    for (const key of ['shadow', 'idle_visible', 'show_fullscreen']) {
         if (raw[key] === undefined)
             continue;
         if (typeof raw[key] === 'boolean')
@@ -78,7 +93,17 @@ export function placement(position, monitor, w, h, margin) {
     const x = horiz === 'left' ? monitor.x + margin
         : horiz === 'right' ? monitor.x + monitor.width - w - margin
             : monitor.x + Math.round((monitor.width - w) / 2);
-    const y = vert === 'top' ? monitor.y + margin : monitor.y + monitor.height - h - margin;
+    const y = vert === 'top' ? monitor.y + margin
+        : vert === 'bottom' ? monitor.y + monitor.height - h - margin
+            : monitor.y + Math.round((monitor.height - h) / 2);
+    return [x, y];
+}
+
+/* Bubble (bw x bh) above the button (or below it at the top edge), kept
+ * fully on the monitor, e.g. for a small button flush with an edge. */
+export function bubblePlacement(position, monitor, [hx, hy, hw, hh], bw, bh, gap) {
+    const x = Math.min(Math.max(hx + Math.round((hw - bw) / 2), monitor.x), monitor.x + monitor.width - bw);
+    const y = position.startsWith('top') ? hy + hh + gap : Math.max(monitor.y, hy - gap - bh);
     return [x, y];
 }
 

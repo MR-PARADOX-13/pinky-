@@ -86,9 +86,10 @@ The indicator is hidden while idle. Optional settings go in `~/.config/pinky/ind
 
     {"position": "bottom-center", "size": 96, "margin": 32, "idle_visible": false,
      "sensitivity": 1.0, "glow": 1.0, "speed": 1.0, "shadow": true,
-     "reduced_motion": "system", "success_ms": 2500, "error_ms": 3500}
+     "reduced_motion": "system", "success_ms": 2500, "error_ms": 3500,
+     "show_fullscreen": false}
 
-`position` is one of `bottom-center`, `bottom-left`, `bottom-right`, `top-center`, `top-left`, `top-right`. `sensitivity` scales the microphone level the waves follow. Changes apply the next time the extension is enabled.
+`position` is one of `bottom-center`, `bottom-left`, `bottom-right`, `top-center`, `top-left`, `top-right`, `center-left`, `center-right`; `right`, `left`, `top` and `bottom` alone mean the middle of that edge. `sensitivity` scales the microphone level the waves follow. `show_fullscreen: true` keeps the indicator visible over fullscreen apps. `reduced_motion` is `system`, `on` or `off` (or `true`/`false`). camelCase spellings (`showFullscreen`, `reducedMotion`) work too; unknown keys are reported in the shell journal. Changes apply the next time the extension is enabled.
 
 ### 6. Shortcut
 

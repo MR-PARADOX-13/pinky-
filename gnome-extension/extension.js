@@ -29,7 +29,7 @@ import Gio from 'gi://Gio';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {Envelope, ballFor, bubbleMessage, placement, reduce, validateConfig} from './indicator.js';
+import {Envelope, ballFor, bubbleMessage, bubblePlacement, placement, reduce, validateConfig} from './indicator.js';
 
 const BUS_NAME = 'io.github.pinky.Flow';
 const OBJECT_PATH = '/io/github/pinky/Flow';
@@ -133,7 +133,7 @@ export default class PinkyFlowIndicatorExtension extends Extension {
      * has no size, so the wrapper draws and covers nothing. */
     _chrome(child) {
         const box = new St.Bin({child, reactive: false, can_focus: false});
-        Main.layoutManager.addChrome(box, {trackFullscreen: true});
+        Main.layoutManager.addChrome(box, {trackFullscreen: !this._config.show_fullscreen});
         return box;
     }
 
@@ -207,10 +207,8 @@ export default class PinkyFlowIndicatorExtension extends Extension {
         const hw = Math.round(HOUSING[2] * s), hh = Math.round(HOUSING[3] * s);
         const [hx, hy] = placement(this._config.position, monitor, hw, hh, this._config.margin * this._sf);
         this._rootBox.set_position(hx - Math.round(HOUSING[0] * s), hy - Math.round(HOUSING[1] * s));
-        const top = this._config.position.startsWith('top');
-        const gap = 12 * this._sf;
-        this._bubbleBox.set_position(hx + Math.round((hw - BUBBLE_W * this._sf) / 2),
-            top ? hy + hh + gap : hy - gap - 70 * this._sf);
+        this._bubbleBox.set_position(...bubblePlacement(this._config.position, monitor, [hx, hy, hw, hh],
+            BUBBLE_W * this._sf, 70 * this._sf, 12 * this._sf));
     }
 
     // ---- service -----------------------------------------------------

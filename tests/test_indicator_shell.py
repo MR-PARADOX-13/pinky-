@@ -267,5 +267,43 @@ def test_disable_enable_cycles_no_duplicates_no_leaked_signals(shell):
     assert same(shell.band("error-settled"), shell.baseline)
 
 
+FULLSCREEN_APP = """
+import gi; gi.require_version("Gtk", "4.0"); from gi.repository import Gtk
+app = Gtk.Application(application_id="org.pinky.FullscreenTest")
+def activate(a):
+    w = Gtk.ApplicationWindow(application=a); w.set_child(Gtk.Label(label="fullscreen")); w.present(); w.fullscreen()
+app.connect("activate", activate); app.run([])
+"""
+
+
+def test_user_config_right_edge_visible_over_fullscreen(shell):
+    # A user's file verbatim: camelCase keys, bare "right", boolean reducedMotion.
+    config = shell.tmp / ".config/pinky/indicator.json"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text('{"size": 48, "margin": 0, "position": "right", "glow": 0.98, "speed": 1,'
+                      ' "showFullscreen": true, "reducedMotion": false}')
+    app = None
+    try:
+        shell.extension(False)
+        shell.extension(True)
+        app = subprocess.Popen([sys.executable, "-c", FULLSCREEN_APP], env=shell.env,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(3)
+        shell.send("level 0.5", "state recording", wait=0.8)
+        img = shell.shot("fullscreen-right").astype(int)
+        r, g, b = img[..., 0], img[..., 1], img[..., 2]
+        red = (r > 180) & (g < 90) & (b < 90)
+        assert red[480:600, 1840:].sum() > 50, "ball at the middle of the right edge, over the fullscreen app"
+        assert red[:, :1700].sum() == 0
+        shell.send("state idle", wait=0.6)
+    finally:
+        if app:
+            app.terminate()
+            app.wait()
+        config.unlink()
+        shell.extension(False)
+        shell.extension(True)
+
+
 def test_shell_logged_no_errors(shell):
     assert shell.js_errors() == []

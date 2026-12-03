@@ -27,7 +27,7 @@
 - The GNOME Shell extension declares support for GNOME Shell 50 only.
 - It is not packaged in the snap.
 - After installing or updating the extension, log out and back in. GNOME Shell keeps the code it loaded at login; disable/enable does not reload it.
-- The indicator hides while a fullscreen app is in front (GNOME's fullscreen tracking), including while recording.
+- By default the indicator hides while a fullscreen app is in front, including while recording. Set `"show_fullscreen": true` in `~/.config/pinky/indicator.json` to keep it visible.
 - "Typed into the app" means the paste keystroke was sent through the desktop portal. The app receiving it is not confirmed.
 - Validated in a headless GNOME Shell 50 (screenshots, light/dark, 200% scaling, fullscreen, crash/restart, enable/disable cycles); validation on a physical desktop session is still pending.
 

@@ -1,5 +1,5 @@
 // Run: gjs -m tests/js/test_indicator.js   (also run by tests/test_indicator_js.py)
-import {DEFAULTS, Envelope, HELD, ballFor, bubbleMessage, placement, reduce, validateConfig} from '../../gnome-extension/indicator.js';
+import {DEFAULTS, Envelope, HELD, ballFor, bubbleMessage, bubblePlacement, placement, reduce, validateConfig} from '../../gnome-extension/indicator.js';
 
 let failures = 0;
 function check(name, cond) {
@@ -20,6 +20,17 @@ check('valid kept', config.speed === 2);
 check('problems reported', problems.length === 4);
 check('legacy corner key', validateConfig({corner: 'top-right'}).config.position === 'top-right');
 check('non-object', validateConfig('[]').problems.length === 1);
+check('array is not an object', validateConfig([1]).problems.length === 1);
+// the user's file, verbatim: camelCase, bare "right", boolean reducedMotion
+({config, problems} = validateConfig({size: 48, margin: 0, position: 'right', glow: 0.98, speed: 1,
+    showFullscreen: true, reducedMotion: false}));
+check('user file: no problems', problems.length === 0);
+check('right = middle of right edge', config.position === 'center-right');
+check('showFullscreen read', config.show_fullscreen === true);
+check('reducedMotion false = off', config.reduced_motion === 'off');
+check('size/margin/glow kept', config.size === 48 && config.margin === 0 && config.glow === 0.98);
+check('unknown key reported', validateConfig({colour: 'red'}).problems[0].includes('unknown'));
+check('show_fullscreen default off', DEFAULTS.show_fullscreen === false);
 
 // placement
 const mon = {x: 100, y: 0, width: 1000, height: 800};
@@ -27,6 +38,12 @@ const [x, y] = placement('bottom-center', mon, 200, 100, 32);
 check('bottom-center x', x === 500);
 check('bottom-center y', y === 668);
 check('top-left', placement('top-left', mon, 10, 10, 5).join() === '105,5');
+check('center-right', placement('center-right', mon, 48, 40, 0).join() === '1052,380');
+// bubble stays on screen when the button is flush with the right edge
+const [bx, by] = bubblePlacement('center-right', mon, [1052, 380, 48, 40], 260, 70, 12);
+check('bubble clamped inside', bx === 100 + 1000 - 260 && by === 380 - 12 - 70);
+check('bubble below at top', bubblePlacement('top-center', mon, [500, 5, 48, 40], 260, 70, 12)[1] === 57);
+check('bubble never above the monitor', bubblePlacement('bottom-center', mon, [500, 10, 48, 40], 260, 70, 12)[1] === 0);
 
 // envelope: time-based, attack faster than release
 const e = new Envelope();
