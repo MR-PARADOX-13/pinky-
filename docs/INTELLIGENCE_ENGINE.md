@@ -1,6 +1,6 @@
 # Pinky Intelligence Engine — architecture
 
-Status (2026-12-03): **foundation built** — engine, guard, `raw`/`light`/`smart`
+Status (2026-12-03): **foundation and smart stages built** (Stage 3B: §14) — engine, guard, `raw`/`light`/`smart`
 modes, the light stages, one smart stage (`backtrack`, numbers only), and
 "paste original instead". See §13 for what was built and how it differs from
 this design. Not built yet: the other smart stages, settings UI, LLM stage.
@@ -269,3 +269,46 @@ real desktop** (unit-tested with fakes only).
 **Not built:** settings store/UI (mode is `TEXT_MODE` in `config.py`),
 false starts, editing commands, lists, paragraphs, snippets, styles,
 profiles, LLM stage, history.
+
+## 14. Stage 3B (2026-12-03): settings, smart stages, recovery
+
+**Settings** (`flow/settings.py`, [CONFIGURATION.md](CONFIGURATION.md)): the
+controller asks a `SettingsStore` for the current settings on every
+dictation; the store re-reads `settings.json` only when its mtime/size
+changes, and the engine is rebuilt only then.
+
+**Smart pipeline** (each stage only if enabled, English-only stages skipped
+for other languages and for mostly non-Latin text):
+`replacements → vocabulary → whitespace → smart_punctuation → fillers →
+backtrack → scratch_that → false_starts → repeats → lists → sentence_case →
+casing`.
+
+| Stage | Rule(s) | How it is validated by the guard |
+|---|---|---|
+| `backtrack` | `backtrack.correction` | `CORRECTION` regex (date, weekday, month, number/time, name) must match exactly that text at that offset; old and new of one kind; names only after "I mean"/"or rather" |
+| `scratch_that` | `command.scratch_that` | the edit must be one the detector finds in the stage input: "scratch that" preceded by `, . ; ! ?` and followed by punctuation or the end; removes back to the previous sentence end |
+| `false_starts` | `false_start.repeat` | before = the kept phrase twice (case-insensitive), ≥ 2 words; phrases with numbers/negations skipped |
+| `lists` | `list.marker` | the edit must be one the detector finds; markers in order from 1 (ordinals need a comma), ≥ 2, no empty items, not inside protected spans |
+| `smart_punctuation` | `punctuation.spoken`, `whitespace.collapse` | command word from `ALL_PUNCTUATION`; skipped after "the/a/this/…/long/short" and before "of/separated/-" |
+| `sentence_case` | `casing.first_letter` | same letters, only case changes; not after abbreviations or inside protected spans |
+
+Rules that need context register their validator and scope with
+`guard.register()`; their validator re-runs the stage's own detector on the
+stage input, so an edit is accepted only if it corresponds to an explicit
+command in the text.
+
+**Paste original, reviewed.** Findings and changes:
+- *Not atomic*: AT-SPI has no transactions; any two calls can interleave with
+  typing. → In-place replacement is now **off by default**
+  (`paste_original_in_place`); the default is clipboard-only recovery.
+- *Duplicate text*: the old check accepted the expected text anywhere before
+  the caret. → It must occur **exactly once** in the field and end at the caret.
+- *Race after insert*: → re-verify both the inserted text and the old text
+  before deleting; if they moved, our insert is deleted again ("untouched"),
+  else "partial".
+- *Partial failure*: → reported as "partial", original copied too, and
+  in-place is never retried for that dictation.
+- *Focus change*: unchanged (same accessible object, not a password field).
+- *Retention*: `keep_original` / `original_seconds` settings.
+
+**Not built:** snippets, styles, per-app profiles, LLM stage, history.

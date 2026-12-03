@@ -41,6 +41,9 @@ Tick each item only after you have done it yourself. Write the date and a short 
 - [ ] First-run setup window tested on a fresh user account: model recommendation, download with progress, local folder import, microphone check, shortcut, automatic typing setup, test dictation.
 - [ ] Password-field guard checked in GTK, Firefox, and a Chromium/Electron app (with and without accessibility on).
 - [ ] Recording indicator checked on the real GNOME desktop after a log out/in (headless shell tests pass, but are not the real session): no box while idle, after opening the overview, or with the service stopped; listening waves follow your voice; "Typed into the app" only when text was actually typed, "Copied" on clipboard fallback; review bubble Copy button works; light and dark style; a fullscreen video; a display at 200% scale; `systemctl --user kill -s KILL pinky-flow` mid-dictation shows "Pinky Flow stopped" then disappears; `gnome-extensions disable`/`enable` leaves nothing behind; rapid Super+Alt+D presses end in the right state.
+- [ ] Preferences → Formatting on the real desktop: mode and switches save, the preview updates, Restore defaults works, light and dark style, keyboard navigation and screen reader labels (Orca) for the preview fields.
+- [ ] Smart mode by voice: say "meet at 2 actually 3", "first, eggs, second, bread", "Monday. Scratch that. Tuesday." and check the delivered text; change a setting while the service runs and confirm the next dictation uses it.
+- [ ] Paste original: default copies the original; with `paste_original_in_place` on, try a GTK 4 app (gnome-text-editor), Firefox, and a Chromium/Electron app (accessibility on and off) — record "replaced", "clipboard" or "partial", and confirm no other text in the field was changed.
 
 ## 5. Hotkey
 

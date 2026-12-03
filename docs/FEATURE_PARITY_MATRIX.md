@@ -30,15 +30,15 @@ Competitor columns are from their own README / official docs on the same date
 | | Password-field guard | 🟡 (GTK/Qt; Chromium needs a11y) | – | – | – | – | – |
 | | Review before inserting | ✅ | – | – | – | – | – |
 | **Text** | Auto punctuation and capitals | ✅ | ✔ | – | – | – | – |
-| | Spoken punctuation | 🟠 built, off, no UI | ✔ | – | ✔ | – | ✔ |
-| | Filler removal | 🟠 built, off, no UI | ✔ | – | – | – | – |
-| | Self-correction ("actually 3") | 🟠 numbers only, smart mode | ✔ Backtrack | – | ~ "delete that" | – | – |
-| | False-start removal | ⬜ | ~ (Light/Medium cleanup) | – | – | – | – |
-| | Lists and paragraphs | ⬜ | ✔ | – | – | – | – |
-| | Cleanup levels (raw / light / smart) | 🟠 built, set in `config.py`, no UI | ✔ None/Light/Medium | – | – | – | – |
+| | Spoken punctuation | ✅ switch in Preferences; smart adds paragraphs, colon, noun detection | ✔ | – | ✔ | – | ✔ |
+| | Filler removal | ✅ switch; always on in smart | ✔ | – | – | – | – |
+| | Self-correction ("actually 3") | ✅ smart: numbers, times, weekdays, dates, names, "scratch that" | ✔ Backtrack | – | ~ "delete that" | – | – |
+| | False-start removal | ✅ smart: repeated 2–6-word phrases | ~ (Light/Medium cleanup) | – | – | – | – |
+| | Lists and paragraphs | ✅ smart: spoken markers, "new paragraph" | ✔ | – | – | – | – |
+| | Cleanup levels (raw / light / smart) | ✅ Preferences, live preview | ✔ None/Light/Medium | – | – | – | – |
 | | Writing styles per app | ⬜ | ✔ | – | – | – | – |
 | | Protected spans + meaning guard (numbers, negations, names, code) | ✅ | – | – | – | – | – |
-| | Original transcript recoverable | 🟡 `paste-original`, in-place swap unverified on desktop | – | – | – | – | – |
+| | Original transcript recoverable | ✅ clipboard · 🟡 experimental in-place swap | – | – | – | – | – |
 | | Custom vocabulary (recognition bias) | ✅ | ✔ | – | ~ (remote engine) | ✔ | – |
 | | Replacements | ✅ (file) | – | – | – | – | ✔ |
 | | Dictionary learns from corrections | ⬜ | ✔ | – | – | – | – |
@@ -53,7 +53,7 @@ Competitor columns are from their own README / official docs on the same date
 | | Indicator follows mic level | ✅ | – | – | – | – | ✔ waveform |
 | | History | ⬜ | ✔ local | ✔ | – | ✔ | ~ meetings |
 | | Dictionary / snippets editor | ⬜ | ✔ | – | – | ✔ dictionary | – |
-| | Settings UI for all options | 🟠 | ✔ | ✔ | ✔ | ✔ | ~ TUI |
+| | Settings UI for all options | 🟠 formatting + privacy done; microphone, indicator still files/env | ✔ | ✔ | ✔ | ✔ | ~ TUI |
 | | Usage statistics | ⬜ | – | – | – | – | – |
 | | Per-app profiles | ⬜ | ✔ styles per category | – | – | – | – |
 | | Meeting transcription | ⬜ (not planned) | – | – | – | ✔ | ✔ |

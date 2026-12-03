@@ -127,11 +127,11 @@ Done here: uninstall script + sandbox install/uninstall test; real service crash
 ### M1 — Intelligence Engine foundation (next)
 
 1. ✅ (2026-12-03, Stage 3A) Engine, guard, `raw`/`light`/`smart` modes, number self-corrections, "paste original" ([INTELLIGENCE_ENGINE.md](INTELLIGENCE_ENGINE.md) §13). In-place paste-original still needs a real-desktop check.
-2. Settings store (`~/.config/pinky/settings.json`, defaults = today's `config.py` constants) and Preferences switches for mode, fillers, spoken punctuation, microphone, language. Unblocks everything below.
+2. ✅ (Stage 3B) Settings store (`~/.config/pinky/settings.json`, [CONFIGURATION.md](CONFIGURATION.md)) and Preferences → Formatting / Privacy with a live engine preview. Still to do: microphone and language pickers, indicator settings UI.
 
 ### M2 — Smart dictation
 
-Backtrack, false starts, editing commands, lists, paragraphs, snippets — each with the evaluation corpus and zero guard violations. Then profiles per app and styles.
+✅ (Stage 3B) Corrections (numbers, times, weekdays, dates, names, "scratch that"), false starts, paragraphs, lists. Next: snippets, then profiles per app and styles.
 
 ### M3 — App experience
 

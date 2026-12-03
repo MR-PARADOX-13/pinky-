@@ -22,7 +22,8 @@ Nothing. The developer receives no data from the app.
 
 - Text is created on your computer by a local speech model.
 - It is delivered the way you choose: copied to the clipboard, pasted into the app you are using, or shown in the Pinky Flow window for you to copy.
-- For "paste original instead", the last dictation's unformatted transcript is kept in memory for 2 minutes after delivery (`ORIGINAL_TRANSCRIPT_SECONDS`), or until the next dictation starts. It is never written to disk.
+- For "paste original instead", the last dictation's unformatted transcript is kept in memory for 2 minutes after delivery (Preferences → Privacy, 10–600 s, or off), or until the next dictation starts. It is never written to disk.
+- Preferences are saved in `~/.config/pinky/settings.json` (settings only, never dictated text).
 - It is not saved to a history file.
 - It is not written to logs. Logs only record how many characters were produced.
 

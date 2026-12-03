@@ -100,3 +100,15 @@ Command: `python -m benchmarks.text_engine` (median of 50 runs, 5 for 1,000 word
 | smart | 1.1–1.4 ms | 4.4–5.2 ms | 40–46 ms |
 
 Ranges are three separate runs. Before two optimisations (a token cache in the guard, and skipping fuzzy-match targets whose `quick_ratio()` upper bound is below the threshold) light took 7.6–8.7 ms per 100 words. For comparison, the old fixed chain (replacements → fuzzy → `format_basic`) took 2.7 ms per 100 words before the fuzzy prefilter.
+
+### Stage 3B update — smart stages and settings
+
+Same command and machine. Smart now runs every feature (spoken punctuation, fillers, corrections, scratch that, false starts, lists, sentence capitals).
+
+| Mode | 20 words | 100 words | 1,000 words |
+|---|---|---|---|
+| raw | 0.01 ms | 0.04–0.05 ms | 0.4 ms |
+| light | 0.7–0.8 ms | 2.6–2.9 ms | 21–26 ms |
+| smart | 1.3–1.5 ms | 4.7–5.3 ms | 41–47 ms |
+
+Before two fixes in this stage, smart took 6.0–6.8 ms per 100 words: list and "scratch that" detection was recomputed once per edit by the guard (now cached per text), and the code-symbol protected-span pattern was tried at every character (now anchored to token starts; protected text is also split once per text). Raw now includes its guard check (it reported "< 0.01 ms" before because unchanged text skips the guard).

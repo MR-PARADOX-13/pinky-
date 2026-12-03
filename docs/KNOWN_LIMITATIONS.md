@@ -40,6 +40,12 @@
 
 See [HARDWARE_COMPATIBILITY.md](HARDWARE_COMPATIBILITY.md) and [ROADMAP.md](../ROADMAP.md).
 
+## Formatting
+
+- Smart-mode rules are English only and heuristic. A list needs "first," with its comma; names are corrected only after "I mean" or "or rather"; "scratch that" only when it stands alone between punctuation. Times written as "3 p.m." (with dots) are not corrected.
+- Long dictations (1,000 words) take about 20-50 ms to format, above the 20 ms target.
+- Paste original replaces text in place only with the experimental setting, and that path has not been tried in real apps yet; by default it copies to the clipboard.
+
 ## Languages
 
 - The English models (`*.en`) are the default, and English is pinned to avoid wrong-language guesses on short clips.
