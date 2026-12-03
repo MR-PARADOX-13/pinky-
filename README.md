@@ -1,110 +1,112 @@
-# 💗 Pinky V3
+# Pinky Flow
 
-Hybrid local/online AI voice assistant with offline dictation engine (Pinky Flow).
+Private, offline voice dictation for Linux. Press a shortcut, speak, press it again. Your words go to the clipboard, or straight into the app you are typing in.
 
-## Pinky Flow: Offline Voice Dictation
+Built for GNOME on Ubuntu first. Other desktops are not tested yet.
 
-Standalone dictation pipeline for Linux (no internet, no API keys required).
+## Privacy promise
 
-**Status:** Phase 2 complete — 62 tests passing, ready to test on your device.
+- Speech recognition runs on your computer (Whisper models via faster-whisper). No account, no API key, no cloud.
+- Audio stays in memory and is never saved to disk.
+- Dictated text is not written to logs. Logs only record how many characters were produced.
+- No telemetry. OpenVINO's own telemetry is switched off.
+- The network is used only when you choose to download a speech model. After that, dictation never uses the network.
 
-### Quick Start
+Details: [docs/PRIVACY.md](docs/PRIVACY.md).
 
-```bash
-# Test the core pipeline (no hardware needed)
-python -m pytest tests/ -v
+## Status: release candidate (1.0.0, unreleased)
 
-# Record and transcribe (interactive)
-python3 << 'EOF'
-from flow.controller import FlowController
-c = FlowController(on_transcript=lambda t: print(f"Result: {t}"))
-c.start()
-import time; time.sleep(5)  # Speak for 5 seconds
-c.stop()
-EOF
+On the reference machine (ThinkPad E14 Gen 7, Ubuntu 26.04, GNOME 50 on Wayland), clipboard output, the window and the recording indicator are marked as passing in [docs/release/PHASE14_COMPATIBILITY_MATRIX.md](docs/release/PHASE14_COMPATIBILITY_MATRIX.md). Recording passes unit tests; its manual check is still pending. The automated test suite passes.
 
-# Full D-Bus service (optional)
-python -m flow.service  # Runs service
-# In another terminal:
-pinky-flow toggle       # Start/stop recording
-pinky-flow-ui           # GTK4/Libadwaita window: start/stop, output mode, preferences
-```
+Not yet verified:
 
-### Features
+- The snap package (not built or tested yet, not published).
+- Automatic typing ("insert" mode) across real apps. See [docs/TEXT_INSERTION_COMPATIBILITY.md](docs/TEXT_INSERTION_COMPATIBILITY.md).
+- GNOME on X11, KDE and XFCE.
+- The new first-run setup window.
+- Benchmarks for most models.
 
-- 🎤 Offline speech recognition (Faster-Whisper, quantized)
-- 🔇 Automatic silence trimming (Silero VAD)
-- 📋 Text to clipboard with one hotkey
-- 🔐 Private (no cloud, no API keys)
-- 🛠️ Pluggable backends (capture, STT, insertion, hotkeys)
-- 🪟 GTK4/Libadwaita window + floating indicator (GNOME Shell extension)
-- 🗣️ Command mode: say "pinky command switch to review mode" — deterministic matching, no LLM
+Full list: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
-### Architecture
+## Install
 
-```
-Hotkey (manual or xdg-desktop-portal)
-  ↓
-D-Bus Service (io.github.pinky.Flow)
-  ↓
-FlowController (state machine: idle → recording → processing → inserting)
-  ↓
-Audio Pipeline (capture → VAD → STT → clipboard)
-```
+### Snap (not published yet)
 
-### Configuration
+After publication:
 
-Edit `config.py` for microphone device, STT model, timeout settings.
+    sudo snap install pinky-ai
 
-See [TESTING.md](TESTING.md) for full testing guide and troubleshooting.
+The snap has not been built or tested yet. See [docs/INSTALL.md](docs/INSTALL.md) for installing a local build.
+
+### From source
+
+    sudo apt install libportaudio2 libdbus-1-dev pkg-config libcairo2-dev libgirepository-2.0-dev \
+                     gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-atspi-2.0 wl-clipboard libnotify-bin
+    python3 -m venv .venv
+    .venv/bin/pip install -e ".[dbus]"
+    scripts/flow/install-systemd-service.sh
+    scripts/flow/install-desktop-file.sh
+    scripts/flow/install-shell-extension.sh
+
+Full steps, including uninstall: [docs/INSTALL.md](docs/INSTALL.md).
+
+## Quick start
+
+    pinky-flow models download base.en   # one-time, ~145 MB
+    pinky-flow models use base.en
+    pinky-flow setup-hotkey              # binds Super+Alt+D
+
+Press Super+Alt+D, speak, press it again. Paste with Ctrl+V.
+
+Five-minute guide: [docs/QUICKSTART.md](docs/QUICKSTART.md).
+
+## Hardware requirements
+
+- A 64-bit CPU. Transcription runs on the CPU by default; no GPU is needed.
+- A microphone.
+- Disk space for one model: 75 MB (tiny.en) to 1.6 GB (large-v3-turbo).
+- RAM: measured peak about 490 MB with base.en. On 8 GB or less, use base or small models.
+
+Measured on the reference machine (Intel Core Ultra 7 258V, CPU, int8): base.en with English pinned transcribes at about 0.11x real time (0.78 s mean per ~8 s clip). Other models are not benchmarked yet. Sources: [docs/BENCHMARKS.md](docs/BENCHMARKS.md), [docs/HARDWARE_COMPATIBILITY.md](docs/HARDWARE_COMPATIBILITY.md).
+
+GPU notes: NVIDIA (CUDA) support exists but is untested. The OpenVINO GPU path does not work on Intel Arc 140V. AMD GPUs fall back to CPU.
+
+## Screenshots
+
+TODO (owner): capture these from the real app and save them in `docs/screenshots/`:
+
+- `window.png`: the main Pinky Flow window
+- `preferences.png`: the Preferences dialog
+- `first-run.png`: the first-run setup window
+- `indicator.png`: the GNOME recording indicator while recording
+
+## Documentation
+
+- [Install](docs/INSTALL.md)
+- [Quick start](docs/QUICKSTART.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Privacy](docs/PRIVACY.md)
+- [Known limitations](docs/KNOWN_LIMITATIONS.md)
+- [Licensing](docs/LICENSING.md)
+- [Hardware compatibility](docs/HARDWARE_COMPATIBILITY.md) and [benchmarks](docs/BENCHMARKS.md)
+- [Architecture](docs/PINKY_FLOW_ARCHITECTURE.md)
+- [Adding an STT backend](docs/ADDING_A_BACKEND.md)
+- [Contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md)
+- [Testing guide](TESTING.md)
+
+## License
+
+TODO (owner): this repository has no LICENSE file yet. See [docs/LICENSING.md](docs/LICENSING.md).
 
 ---
 
-## Pinky Agent (Original)
+## Pinky assistant (separate from Flow)
 
-Hybrid local/online AI voice assistant.
+This repo also contains Pinky, a hybrid local/online voice assistant (`main.py`, `core/`, `tools/`). It is not part of the Pinky Flow release and is not shipped in the snap. Unlike Flow, the assistant can use the network (web search, OpenRouter).
 
-## Core
+Features: Faster-Whisper STT, Piper/Kokoro TTS, Ollama (local) and OpenRouter (online) with automatic routing, SQLite memory, a request planner, and tools for web search, page extraction, local files, PDFs, calculator, system info, a Linux command layer, clipboard, screenshots, camera, tasks, notes, timers, date/time and RSS.
 
-- Faster-Whisper STT
-- Piper TTS
-- Ollama
-- OpenRouter
-- Automatic online/offline routing
-- Conversation memory
-- SQLite persistent memory
-- Request planner
-
-## Tools
-
-- Web search
-- Web page extraction
-- Local file search
-- PDF reading
-- Calculator
-- System information
-- Linux command layer
-- Clipboard
-- Screenshot
-- Camera/OpenCV
-- Tasks
-- Notes
-- Timers
-- Date/time
-- RSS/news
-
-## Directories
-
-data/documents
-data/downloads
-data/screenshots
-
-memory/
-logs/
-
-skills/
-
-## Setup
+### Setup
 
 Create the virtualenv from a normal terminal, **not** from inside the VS Code snap. A snapped editor puts its own Python path into the venv, and that path disappears when the snap updates.
 
@@ -113,46 +115,28 @@ Create the virtualenv from a normal terminal, **not** from inside the VS Code sn
 
 Kokoro TTS also needs `espeak-ng` and the model in `models/kokoro-82m-int8-ov` (see `scripts/setup/setup_kokoro_intel.sh`).
 
-## Run
+### Run
 
     ./scripts/runtime/start_pinky.sh
 
-or, with the venv active:
+or, with the venv active: `pinky`.
 
-    pinky
+### Microphone
 
-## Microphone
+`.venv/bin/python -m flow.audio.devices` lists input devices. To use one that isn't the system default, set `PINKY_INPUT_DEVICE` in `.env` to part of its name (e.g. `Mic1`). This keeps working after replugging, unlike an index. Recording stops itself after 120 s, or if the mic stops sending audio.
 
-    .venv/bin/python -m flow.audio.devices
-
-lists the input devices. To use one that isn't the system default, set `PINKY_INPUT_DEVICE` in `.env` to part of its name (e.g. `Mic1`), which keeps working after replugging, unlike an index. Recording stops itself after 120 s, or if the mic stops sending audio.
-
-## Tests
+### Tests
 
     .venv/bin/python -m pytest
 
 Hardware and network scripts (mic, GPU, Ollama, OpenRouter) live in `tests/manual/` and are run by hand from the repo root, e.g. `PYTHONPATH=. .venv/bin/python tests/manual/test_voice.py`.
 
-## Security
+### Security and API keys
 
-Pinky does NOT have unrestricted shell execution by default.
+Pinky does NOT have unrestricted shell execution by default (`ALLOW_SHELL=false`). Dangerous commands require confirmation.
 
-ALLOW_SHELL=false
+Online AI: set `OPENROUTER_API_KEY=...` in `.env`. Do not commit `.env`.
 
-Dangerous commands require confirmation.
+Offline AI: Ollama with `gemma4:latest`.
 
-## Online AI
-
-Set:
-
-OPENROUTER_API_KEY=...
-
-inside .env
-
-Do not commit .env.
-
-## Offline AI
-
-Ollama:
-
-gemma4:latest
+Directories used: `data/documents`, `data/downloads`, `data/screenshots`, `memory/`, `logs/`, `skills/`.

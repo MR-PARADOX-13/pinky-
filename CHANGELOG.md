@@ -1,0 +1,62 @@
+# Changelog
+
+All notable changes to Pinky Flow are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+This changelog covers Pinky Flow (dictation) only, not the Pinky chat assistant in the same repository.
+
+## [1.0.0] - Unreleased
+
+First release of Pinky Flow: private, offline voice dictation for GNOME on Ubuntu.
+
+### Added
+
+- Offline dictation pipeline: microphone capture, voice activity detection, faster-whisper speech recognition (CPU, int8), text formatting and delivery. No network, no API key, no account.
+- Background D-Bus service `pinky-flow-service` (`io.github.pinky.Flow`) with a state machine (idle, recording, processing, inserting), and a systemd user unit.
+- `pinky-flow` command-line client: `start`, `stop`, `cancel`, `toggle`, `state`, `mode`, `watch`, `diagnose`, `models`, `setup-hotkey`, `setup-insert`.
+- GTK 4 / libadwaita window `pinky-flow-ui` with start/stop, output mode and Preferences (shortcut status, vocabulary and replacement files, models).
+- GNOME Shell extension with a floating recording indicator (GNOME Shell 50).
+- Three output modes: `clipboard` (default), `insert` (automatic paste into the focused app through the desktop's Remote Desktop portal, restoring your previous clipboard text after 1 s, skipping detected password fields, falling back to the clipboard with a notification that says why) and `review`.
+- `pinky-flow setup-insert` for the one-time automatic-typing permission, with `--test` and `--revoke`.
+- `pinky-flow setup-hotkey`: binds a GNOME custom shortcut (default Super+Alt+D) and refuses keys already used by GNOME or another custom shortcut.
+- Model manager: catalog of tiny.en, base.en, small.en, distil-small.en and large-v3-turbo; download on request with progress and resume; verify, delete and switch models. Models are stored under `$XDG_DATA_HOME/pinky/models`.
+- Custom vocabulary (`vocabulary.txt`) to bias recognition toward names and terms, a replacement map (`replacements.txt`), and fuzzy correction of new mis-hearings of vocabulary words.
+- Voice command mode with a fixed allowlist of two actions: "pinky command switch to review mode" and "pinky command switch to clipboard mode". Anything else is typed as text. Nothing is ever executed from speech.
+- Pluggable speech engine registry with priority-based fallback: faster-whisper CPU (default), faster-whisper CUDA, OpenVINO CPU and GPU (optional extra).
+- Read-only hardware scanner and `pinky-flow diagnose [--json]` report that contains no personal data.
+- Snap packaging recipe (`pinky-ai`, core24, strict confinement).
+- Documentation: install, quick start, troubleshooting, privacy policy, known limitations, licensing review, contributor guide for backends, hardware report issue template.
+
+### Changed
+
+- English is pinned by default instead of auto-detected. On the benchmark set this kept accuracy the same and cut latency by 39%.
+- Flow installs without the chat assistant's dependencies (`pip install -e .`); the assistant moved to the `[assistant]` extra.
+
+### Fixed
+
+- The D-Bus service failed to start because its main loop was attached too late.
+- `pinky-flow state` called `Get()` through the wrong D-Bus interface.
+- The service recovers from model load errors and reports "no speech model installed" instead of failing.
+- The service no longer downloads anything; it only loads local models.
+- GlobalShortcuts portal trigger was sent in GTK format instead of the portal format.
+
+### Security and privacy
+
+- OpenVINO's own telemetry is forced off before OpenVINO is imported.
+- Dictated text is not written to logs, only character counts.
+- The automatic-typing permission token is stored with mode 0600.
+
+### Known issues
+
+- The snap has not been built or tested.
+- Automatic typing has not been checked across apps; see `docs/TEXT_INSERTION_COMPATIBILITY.md`.
+- GNOME on X11, KDE and XFCE are untested.
+- The GlobalShortcuts portal is disabled by default (GNOME bound Ctrl+D); the format fix is not verified yet.
+- The new first-run setup window is not tested.
+- Insert mode does not restore non-text clipboard content (such as images).
+- GNOME shows a brief screen-sharing indicator during each automatic paste.
+- Password-field detection is best-effort.
+- OpenVINO GPU does not work on Intel Arc 140V.
+- Only base and base.en have benchmark numbers.
+- No LICENSE file yet.
+
+See `docs/KNOWN_LIMITATIONS.md` for details.

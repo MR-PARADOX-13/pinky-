@@ -1,0 +1,49 @@
+# Known limitations (1.0)
+
+## Not tested yet
+
+- **The snap.** It has not been built or installed yet. Confinement, permissions and automatic typing inside the snap are untested.
+- **Desktops other than GNOME on Wayland.** GNOME on X11, KDE Plasma and XFCE are untested ([release/PHASE14_COMPATIBILITY_MATRIX.md](release/PHASE14_COMPATIBILITY_MATRIX.md)).
+- **Automatic typing across apps.** The per-app results are tracked in [TEXT_INSERTION_COMPATIBILITY.md](TEXT_INSERTION_COMPATIBILITY.md).
+- **The first-run setup window.** New and not yet tested.
+- **Model benchmarks.** Only `base` and `base.en` have measured numbers ([BENCHMARKS.md](BENCHMARKS.md)).
+- **NVIDIA GPUs.** The CUDA engine is implemented but untested.
+
+## Automatic typing (insert mode)
+
+- Flow pastes through your clipboard. It puts back your previous clipboard **text** after 1 second. If the clipboard held something else (an image, files), that content is replaced and not restored.
+- Clipboard managers see every dictation.
+- GNOME shows a brief screen-sharing indicator during each paste, because automatic typing uses the desktop's Remote Desktop permission.
+- Password-field detection is best-effort. It relies on accessibility information. Chromium and Electron apps only report password fields when desktop accessibility is turned on. Do not rely on it.
+- It pastes with Shift+Insert. An app that does not support Shift+Insert will not receive the text (it stays on the clipboard).
+
+## Shortcut
+
+- The shortcut is a GNOME custom shortcut. On other desktops, bind `pinky-flow toggle` yourself in your desktop's keyboard settings.
+- The desktop shortcut portal (GlobalShortcuts) is turned off. GNOME bound Ctrl+D instead of the requested key. A fix is in the code but has not been verified on a real desktop.
+
+## Recording indicator
+
+- The GNOME Shell extension declares support for GNOME Shell 50 only.
+- It is not packaged in the snap.
+- On Wayland, a newly installed extension needs a log out and back in.
+
+## Hardware and engines
+
+- Transcription runs on the CPU by default.
+- The OpenVINO GPU path does not work on Intel Arc 140V (it falls back to CPU). OpenVINO on CPU works but was slower than faster-whisper.
+- No Intel NPU engine yet.
+- No AMD GPU engine yet (whisper.cpp with Vulkan is deferred). AMD machines use the CPU.
+
+See [HARDWARE_COMPATIBILITY.md](HARDWARE_COMPATIBILITY.md) and [ROADMAP.md](../ROADMAP.md).
+
+## Languages
+
+- The English models (`*.en`) are the default, and English is pinned to avoid wrong-language guesses on short clips.
+- Other languages, including Telugu, are only possible with the multilingual `large-v3-turbo` model. Telugu accuracy has not been measured ([BENCHMARKS.md](BENCHMARKS.md)).
+
+## Other
+
+- Recording stops automatically after 120 seconds.
+- The first dictation after the service starts is slower while the model loads.
+- Choosing a non-default microphone is done with an environment variable; there is no setting for it inside the snap yet.
