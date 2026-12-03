@@ -87,3 +87,10 @@ archive/
 benchmarks/results/
 # Local reference media copies
 assets/animation/frame_*.png
+
+# setuptools / snapcraft build output
+build/
+*.snap
+parts/
+stage/
+prime/
