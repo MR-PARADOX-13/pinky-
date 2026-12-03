@@ -90,7 +90,7 @@ class FlowClient:
         return self.properties.Get(self.INTERFACE, "State")
 
     def mode(self) -> str:
-        """Get current output mode ("clipboard" or "review")."""
+        """Get current output mode ("clipboard", "insert" or "review")."""
         return self.properties.Get(self.INTERFACE, "Mode")
 
     def set_mode(self, mode: str) -> bool:

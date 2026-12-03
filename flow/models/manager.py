@@ -6,6 +6,7 @@ when provided.
 """
 
 import hashlib
+import re
 import shutil
 from pathlib import Path
 from typing import Callable, Optional
@@ -16,21 +17,37 @@ from faster_whisper.utils import download_model
 from config import ACTIVE_MODEL_PATH, MODELS_DIR
 
 class CatalogEntry:
-    def __init__(self, approx_size_mb: int, language: str, license: str, sha256: str | None = None, url: str | None = None, source: str = "faster-whisper"):
+    def __init__(self, approx_size_mb: int, language: str, license: str, sha256: str | None = None, url: str | None = None,
+                 source: str = "faster-whisper", repo: str | None = None, revision: str | None = None):
         self.approx_size_mb = approx_size_mb
         self.language = language
         self.license = license
+        # For faster-whisper entries: sha256 of model.bin at `revision`.
         self.sha256 = sha256
         self.url = url
         self.source = source
+        self.repo = repo
+        self.revision = revision
 
 
+# Pinned to a Hugging Face commit; model.bin sha256 = that commit's LFS hash
+# (fetched 2026-12-03, base.en cross-checked against a local HF cache blob).
 CATALOG = {
-    "tiny.en": CatalogEntry(75, "en", "MIT"),
-    "base.en": CatalogEntry(145, "en", "MIT"),
-    "small.en": CatalogEntry(484, "en", "MIT"),
-    "distil-small.en": CatalogEntry(332, "en", "MIT"),
-    "large-v3-turbo": CatalogEntry(1600, "multilingual", "MIT"),
+    "tiny.en": CatalogEntry(75, "en", "MIT", repo="Systran/faster-whisper-tiny.en",
+                            revision="0d3d19a32d3338f10357c0889762bd8d64bbdeba",
+                            sha256="1a5afae06a4db91c975c9a9d78be5cc110ee4ea022ad57d55492e4550e936b2a"),
+    "base.en": CatalogEntry(145, "en", "MIT", repo="Systran/faster-whisper-base.en",
+                            revision="3d3d5dee26484f91867d81cb899cfcf72b96be6c",
+                            sha256="2a166925539a16005f14ff328359f9b9adb9dc4fb631bb3b227526862e93e2ef"),
+    "small.en": CatalogEntry(484, "en", "MIT", repo="Systran/faster-whisper-small.en",
+                             revision="d1d751a5f8271d482d14ca55d9e2deeebbae577f",
+                             sha256="62b2a45b05ee59acb4a5341b33ee35e041395d378d418a18acfe4c9e768ee37a"),
+    "distil-small.en": CatalogEntry(332, "en", "MIT", repo="Systran/faster-distil-whisper-small.en",
+                                    revision="ef77d90526ccd62cde3808ee70626a01e5cf83e4",
+                                    sha256="1187de3982cdcf962a2fb8f797e429fb4651b875b18fe9ce50b58b52fc9072b7"),
+    "large-v3-turbo": CatalogEntry(1618, "multilingual", "MIT", repo="mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+                                   revision="0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+                                   sha256="e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da"),
 }
 
 _REQUIRED_FILES = ("config.json", "model.bin", "tokenizer.json")
@@ -133,13 +150,43 @@ def download(name: str, *, progress: Callable[[int, int | None], None] | None = 
         if not vocab.exists():
             vocab.write_text("[]")
     else:
-        download_model(name, output_dir=str(directory))
+        download_model(entry.repo or name, output_dir=str(directory), revision=entry.revision)
+        model_bin = directory / "model.bin"
+        if entry.sha256 and model_bin.is_file() and _sha256_file(model_bin) != entry.sha256:
+            model_bin.unlink()
+            raise ChecksumError(f"{name}: model.bin does not match the pinned sha256 - deleted, retry the download")
 
     if not verify(name):
         raise IncompleteDownloadError(
             f"{name}: download incomplete in {directory} - retry to resume/fetch missing files"
         )
     return directory
+
+
+def downloaded_bytes(name: str) -> int:
+    """Bytes on disk so far for `name` (partial files included), for progress."""
+    directory = _model_dir(name)
+    return sum(p.stat().st_size for p in directory.rglob("*") if p.is_file()) if directory.exists() else 0
+
+
+def import_model(source: Path, name: Optional[str] = None) -> str:
+    """Copies a local faster-whisper (CTranslate2) model folder into the models
+    dir and makes it active. Returns the name it was stored under."""
+    source = Path(source)
+    missing = [f for f in _REQUIRED_FILES if not (source / f).is_file() or (source / f).stat().st_size == 0]
+    if missing or not any(source.glob(_VOCAB_GLOB)):
+        raise IncompleteDownloadError(
+            f"{source} is not a faster-whisper model folder (missing: {', '.join(missing) or 'vocabulary.*'})"
+        )
+    name = name or source.name
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", name) or name in (".", ".."):
+        raise ValueError(f"invalid model name {name!r}")
+    destination = _model_dir(name)
+    if destination.exists():
+        raise FileExistsError(f"a model named {name!r} already exists")
+    shutil.copytree(source, destination)
+    set_active(name)
+    return name
 
 
 def delete(name: str) -> None:

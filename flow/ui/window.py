@@ -40,14 +40,19 @@ class FlowWindow(Adw.ApplicationWindow):
         self._client: FlowClient | None = None
         self._last_transcript = ""
         self._updating_mode_switch = False
+        self._firstrun = None
 
         preferences_action = Gio.SimpleAction.new("preferences", None)
         preferences_action.connect("activate", self._on_preferences)
         self.add_action(preferences_action)
+        setup_action = Gio.SimpleAction.new("setup", None)
+        setup_action.connect("activate", lambda *_: self._show_firstrun())
+        self.add_action(setup_action)
 
         header = Adw.HeaderBar()
         header.add_css_class("flat")
         menu = Gio.Menu()
+        menu.append("Set up…", "win.setup")
         menu.append("Preferences", "win.preferences")
         menu.append("Quit", "app.quit")
         menu_button = Gtk.MenuButton(icon_name="open-menu-symbolic", tooltip_text="Main menu")
@@ -64,6 +69,11 @@ class FlowWindow(Adw.ApplicationWindow):
         self.set_content(toolbar_view)
 
         self._connect_service()
+
+        from flow import firstrun
+
+        if not firstrun.is_done():
+            GLib.idle_add(lambda: self._show_firstrun() and False)
 
     def _build_hero(self) -> Gtk.Widget:
         hero = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -179,6 +189,13 @@ class FlowWindow(Adw.ApplicationWindow):
                 dbus_interface=FlowClient.INTERFACE,
             )
             client.bus.add_signal_receiver(
+                self._on_error,
+                signal_name="Error",
+                bus_name=FlowClient.BUS_NAME,
+                path=FlowClient.OBJECT_PATH,
+                dbus_interface=FlowClient.INTERFACE,
+            )
+            client.bus.add_signal_receiver(
                 self._on_mode_changed,
                 signal_name="ModeChanged",
                 bus_name=FlowClient.BUS_NAME,
@@ -221,11 +238,32 @@ class FlowWindow(Adw.ApplicationWindow):
     def _on_preferences(self, _action, _param) -> None:
         FlowPreferences().present(self)
 
+    def _show_firstrun(self) -> None:
+        from flow.ui.firstrun import FirstRunDialog
+
+        def closed(*_):
+            self._firstrun = None
+
+        self._firstrun = FirstRunDialog(client=self._client)
+        self._firstrun.connect("closed", closed)
+        self._firstrun.present(self)
+
+    def _forward(self, method: str, value: str) -> bool:
+        if self._firstrun is not None:
+            getattr(self._firstrun, method)(value)
+        return GLib.SOURCE_REMOVE
+
     def _on_state_changed(self, _old: str, new: str) -> None:
         GLib.idle_add(self._apply_state, new)
+        GLib.idle_add(self._forward, "on_state_changed", str(new))
 
     def _on_transcript(self, text: str) -> None:
         GLib.idle_add(self._set_transcript, text)
+        GLib.idle_add(self._forward, "on_transcript", str(text))
+
+    def _on_error(self, message: str) -> None:
+        GLib.idle_add(self._detail_label.set_label, str(message))
+        GLib.idle_add(self._forward, "on_error", str(message))
 
     def _on_mode_changed(self, mode: str) -> None:
         GLib.idle_add(self._set_mode_switch, mode)

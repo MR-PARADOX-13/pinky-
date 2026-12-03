@@ -47,8 +47,13 @@ def test_download_unknown_model_raises_keyerror():
         manager.download("not-a-real-model")
 
 
-def test_download_success_verifies_and_returns_path():
-    def fake_download_model(name, output_dir):
+def test_download_success_verifies_and_returns_path(monkeypatch):
+    import hashlib
+
+    monkeypatch.setattr(manager.CATALOG["base.en"], "sha256", hashlib.sha256(b"x" * 10).hexdigest())
+
+    def fake_download_model(repo, output_dir, revision=None):
+        assert (repo, revision) == ("Systran/faster-whisper-base.en", manager.CATALOG["base.en"].revision)
         _write_complete_model(Path(output_dir))
 
     with patch("flow.models.manager.download_model", side_effect=fake_download_model):
@@ -58,7 +63,7 @@ def test_download_success_verifies_and_returns_path():
 
 
 def test_download_incomplete_raises_and_leaves_partial_files():
-    def fake_download_model(name, output_dir):
+    def fake_download_model(name, output_dir, revision=None):
         directory = Path(output_dir)
         directory.mkdir(parents=True, exist_ok=True)
         (directory / "config.json").write_text("{}")
@@ -139,3 +144,42 @@ def test_http_download_bad_sha256_raises(tmp_path, monkeypatch):
     with patch("flow.models.manager.requests.get", return_value=Resp()):
         with pytest.raises(manager.ChecksumError):
             manager.download("badfix")
+
+
+def test_download_rejects_model_bin_that_does_not_match_pinned_hash():
+    with patch("flow.models.manager.download_model", side_effect=lambda r, output_dir, revision=None: _write_complete_model(Path(output_dir))):
+        with pytest.raises(manager.ChecksumError):
+            manager.download("base.en")
+    assert not (manager.MODELS_DIR / "base.en" / "model.bin").exists()
+    assert manager.verify("base.en") is False
+
+
+def test_every_catalog_entry_is_pinned():
+    for name, entry in manager.CATALOG.items():
+        assert entry.repo and len(entry.revision) == 40 and len(entry.sha256) == 64, name
+
+
+def test_import_model_copies_and_activates(tmp_path):
+    source = tmp_path / "my-model"
+    _write_complete_model(source)
+    active = tmp_path / "active.txt"
+    with patch.object(manager, "ACTIVE_MODEL_PATH", active):
+        assert manager.import_model(source) == "my-model"
+        assert manager.get_active() == "my-model"
+    assert manager.verify("my-model")
+    assert manager.downloaded_bytes("my-model") > 0
+
+
+def test_import_model_rejects_incomplete_or_clashing_folders(tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(manager.IncompleteDownloadError):
+        manager.import_model(empty)
+    source = tmp_path / "m"
+    _write_complete_model(source)
+    with patch.object(manager, "ACTIVE_MODEL_PATH", tmp_path / "a.txt"):
+        manager.import_model(source)
+        with pytest.raises(FileExistsError):
+            manager.import_model(source)
+        with pytest.raises(ValueError):
+            manager.import_model(source, name="../escape")

@@ -94,8 +94,10 @@ ENABLE_SPOKEN_PUNCTUATION = False
 
 # Per docs/PINKY_FLOW_ARCHITECTURE.md §7: $XDG_DATA_HOME, not repo-relative -
 # this one's new in Phase 12, not stuck with BASE_DIR's existing shortcut.
+# In a snap, $SNAP_USER_COMMON: unlike $SNAP_USER_DATA it isn't copied on
+# every refresh (models are hundreds of MB).
 MODELS_DIR = (
-    Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    Path(os.getenv("SNAP_USER_COMMON") or os.getenv("XDG_DATA_HOME") or Path.home() / ".local" / "share")
     / "pinky" / "models"
 )
 
@@ -104,6 +106,8 @@ MODELS_DIR = (
 # use WHISPER_MODEL above (today's default, unchanged for anyone who
 # never touches the model manager).
 ACTIVE_MODEL_PATH = Path.home() / ".config" / "pinky" / "active-model.txt"
+# Written when the first-run setup window is finished or skipped.
+FIRST_RUN_DONE_PATH = Path.home() / ".config" / "pinky" / "first-run-done"
 
 # ------------------------------------------------------------
 # OUTPUT MODE (how a completed transcript is delivered - flow/mode.py)
