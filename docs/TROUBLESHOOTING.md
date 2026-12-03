@@ -97,6 +97,25 @@ Flow does not ship with a model and never downloads one by itself. Download one:
 3. `large-v3-turbo` is about 1.6 GB and is slow on most laptops without a supported GPU.
 4. The first dictation after starting the service loads the model, so it takes longer than the rest.
 
+## Recording indicator
+
+**Blank white boxes in a screen corner.** That is the old (pre-release) indicator. Install the current one and log out and back in:
+
+    scripts/flow/install-shell-extension.sh
+
+To remove the boxes right away: `gnome-extensions disable pinky-flow-indicator@pinky.local`.
+
+**The indicator looks or behaves like an older version after updating.** GNOME Shell keeps running the extension code it loaded at login. Log out and back in; disabling and enabling the extension is not enough.
+
+**Nothing appears when you dictate.** Check that the extension is active and the service is running:
+
+    gnome-extensions info pinky-flow-indicator@pinky.local
+    systemctl --user status pinky-flow
+
+The indicator is hidden while idle by design, and while a fullscreen app is in front. To keep it visible while idle, put `{"idle_visible": true}` in `~/.config/pinky/indicator.json`, then turn the extension off and on (settings are read when it is enabled).
+
+**"Pinky Flow stopped".** The service exited during a dictation. Start it again with `systemctl --user start pinky-flow` and check its log (below).
+
 ## Collecting logs for a bug report
 
 The service logs to the systemd user journal. It does **not** log your dictated text, only how many characters were produced.

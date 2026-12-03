@@ -40,6 +40,7 @@ Tick each item only after you have done it yourself. Write the date and a short 
 - [ ] Same matrix: GNOME X11, KDE Plasma Wayland, XFCE X11 rows filled in (or marked "not supported in 1.0" in the docs).
 - [ ] First-run setup window tested on a fresh user account: model recommendation, download with progress, local folder import, microphone check, shortcut, automatic typing setup, test dictation.
 - [ ] Password-field guard checked in GTK, Firefox, and a Chromium/Electron app (with and without accessibility on).
+- [ ] Recording indicator checked on the real GNOME desktop after a log out/in (headless shell tests pass, but are not the real session): no box while idle, after opening the overview, or with the service stopped; listening waves follow your voice; "Typed into the app" only when text was actually typed, "Copied" on clipboard fallback; review bubble Copy button works; light and dark style; a fullscreen video; a display at 200% scale; `systemctl --user kill -s KILL pinky-flow` mid-dictation shows "Pinky Flow stopped" then disappears; `gnome-extensions disable`/`enable` leaves nothing behind; rapid Super+Alt+D presses end in the right state.
 
 ## 5. Hotkey
 

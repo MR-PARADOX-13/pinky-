@@ -14,7 +14,8 @@ First release of Pinky Flow: private, offline voice dictation for GNOME on Ubunt
 - Background D-Bus service `pinky-flow-service` (`io.github.pinky.Flow`) with a state machine (idle, recording, processing, inserting), and a systemd user unit.
 - `pinky-flow` command-line client: `start`, `stop`, `cancel`, `toggle`, `state`, `mode`, `watch`, `diagnose`, `models`, `setup-hotkey`, `setup-insert`.
 - GTK 4 / libadwaita window `pinky-flow-ui` with start/stop, output mode and Preferences (shortcut status, vocabulary and replacement files, models).
-- GNOME Shell extension with a floating recording indicator (GNOME Shell 50).
+- GNOME Shell extension with a floating recording indicator (GNOME Shell 50): a drawn push button (red while listening, orange while transcribing and delivering, green when the text has arrived, slate on errors) whose halo and sound waves follow your real microphone level. A short message says how the text arrived: typed into the app, copied for Ctrl+V, ready to review (with a Copy button), or command done. Settings in `~/.config/pinky/indicator.json`.
+- D-Bus signals for the indicator: `Level(d)` (microphone loudness 0..1, about 15 times a second, only while recording; a number only, never audio) and `Delivered(sb)` (how each transcript was delivered and whether it worked).
 - Three output modes: `clipboard` (default), `insert` (automatic paste into the focused app through the desktop's Remote Desktop portal, restoring your previous clipboard text after 1 s, skipping detected password fields, falling back to the clipboard with a notification that says why) and `review`.
 - `pinky-flow setup-insert` for the one-time automatic-typing permission, with `--test` and `--revoke`.
 - `pinky-flow setup-hotkey`: binds a GNOME custom shortcut (default Super+Alt+D) and refuses keys already used by GNOME or another custom shortcut.
@@ -33,6 +34,10 @@ First release of Pinky Flow: private, offline voice dictation for GNOME on Ubunt
 
 ### Fixed
 
+- The recording indicator left two blank white rounded boxes in a screen corner whenever the extension was enabled, even with the service stopped. GNOME Shell re-shows fullscreen-tracked chrome on every overview or fullscreen change, which undid the extension's "hidden" state; the indicator now hides only its own children inside shell-managed wrappers. Covered by tests that run the extension in a real headless GNOME Shell.
+- The indicator never claims the text was typed before the service confirms it: success is shown only on `Delivered`, and clipboard fallback, review and commands each get their own feedback.
+- If the service stops or crashes mid-dictation, the indicator says "Pinky Flow stopped" and then disappears, instead of staying stuck on "Listening".
+- A matched voice command's status message was typed into the focused app as if it had been dictated.
 - The D-Bus service failed to start because its main loop was attached too late.
 - `pinky-flow state` called `Get()` through the wrong D-Bus interface.
 - The service recovers from model load errors and reports "no speech model installed" instead of failing.

@@ -78,7 +78,17 @@ Adds "Pinky Flow" to your app grid.
 
     scripts/flow/install-shell-extension.sh
 
-The extension declares support for GNOME Shell 50 only. On Wayland, a newly installed extension loads after you log out and back in.
+The extension declares support for GNOME Shell 50 only.
+
+**Log out and back in after installing or updating it.** GNOME Shell keeps running the extension code it loaded at login; turning the extension off and on again does not load new code.
+
+The indicator is hidden while idle. Optional settings go in `~/.config/pinky/indicator.json` (all keys optional; bad values fall back to the default and are reported in the shell journal):
+
+    {"position": "bottom-center", "size": 96, "margin": 32, "idle_visible": false,
+     "sensitivity": 1.0, "glow": 1.0, "speed": 1.0, "shadow": true,
+     "reduced_motion": "system", "success_ms": 2500, "error_ms": 3500}
+
+`position` is one of `bottom-center`, `bottom-left`, `bottom-right`, `top-center`, `top-left`, `top-right`. `sensitivity` scales the microphone level the waves follow. Changes apply the next time the extension is enabled.
 
 ### 6. Shortcut
 

@@ -26,7 +26,10 @@
 
 - The GNOME Shell extension declares support for GNOME Shell 50 only.
 - It is not packaged in the snap.
-- On Wayland, a newly installed extension needs a log out and back in.
+- After installing or updating the extension, log out and back in. GNOME Shell keeps the code it loaded at login; disable/enable does not reload it.
+- The indicator hides while a fullscreen app is in front (GNOME's fullscreen tracking), including while recording.
+- "Typed into the app" means the paste keystroke was sent through the desktop portal. The app receiving it is not confirmed.
+- Validated in a headless GNOME Shell 50 (screenshots, light/dark, 200% scaling, fullscreen, crash/restart, enable/disable cycles); validation on a physical desktop session is still pending.
 
 ## Hardware and engines
 
