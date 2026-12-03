@@ -1,0 +1,22 @@
+{
+  "source": "assets/animation/reference/voice-button-states.gif (frames 0, 3, 5, 6 reused; 2, 4, 8 measured)",
+  "canvas": [
+    460,
+    237
+  ],
+  "housing_box": [
+    128,
+    18,
+    222,
+    209
+  ],
+  "ball_center": [
+    229.3,
+    105.0
+  ],
+  "arc_center": [
+    231,
+    110
+  ],
+  "frame_ms": 140
+}

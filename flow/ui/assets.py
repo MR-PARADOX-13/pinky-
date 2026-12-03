@@ -16,8 +16,6 @@ def icon_path() -> Path | None:
     for rel in (
         ("assets", "icons", "pinky-flow.png"),
         ("assets", "icons", "hicolor", "256x256", "apps", "io.github.pinky.FlowUI.png"),
-        ("assets", "reference", "iconref.png"),
-        ("iconref.png",),
     ):
         path = asset_path(*rel)
         if path:
