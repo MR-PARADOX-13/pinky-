@@ -1,6 +1,9 @@
 import os
 from pathlib import Path
 
+# No OpenVINO usage telemetry (it phones home on `import openvino`); see flow/__init__.py.
+os.environ.setdefault("OPENVINO_TELEMETRY_OPTOUT", "1")
+
 try:
     from dotenv import load_dotenv
     load_dotenv()
