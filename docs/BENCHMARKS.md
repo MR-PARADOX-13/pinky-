@@ -59,3 +59,32 @@ Method: pre-converted, pre-quantized `OpenVINO/whisper-{base,small}.en-int8-ov` 
 3. **`hotwords` (vocabulary) works identically on both backends** — confirmed via the API docstring and a live call; this was the one precondition that could have ruled OpenVINO out immediately.
 4. **Decision: faster-whisper remains the default.** OpenVINO offers no accuracy or speed benefit on this hardware/software combination right now (GPU doesn't work, CPU is slower). `flow/stt/openvino_whisper.py` is kept as an available, tested, opt-in backend — not wired into `FlowController` — in case a future `openvino_genai` release fixes the GPU path, or another user's hardware behaves differently. Re-benchmark before ever making it default.
 5. A real bug surfaced during testing, unrelated to performance: `huggingface_hub.snapshot_download` silently dropped `small.en`'s decoder `.bin` file (20/21 files reported "complete"; the model failed to load with "Empty weights data"). Fixed by re-fetching the single missing file. Anyone pulling these models should verify file counts/sizes before trusting a "100%" download bar.
+
+## Dictation latency and RAM per model — 2026-12-03
+
+What a user waits for after pressing stop: `trim_silence` → faster-whisper →
+`format_basic`, measured by `benchmarks/flow_latency.py` (fresh process per
+model, median of 3 runs).
+
+- **Machine:** ThinkPad E14 Gen 7, Intel Core Ultra 7 258V, 32 GB RAM, Ubuntu 26.04, on AC power, desktop session running (load average ~1.0 at start).
+- **Engine:** faster-whisper 1.2.1 on CPU (`faster_whisper_cpu`, int8, beam 5, language en). The selector chose CPU itself; no GPU/NPU was used.
+- **Audio:** `tests/fixtures/speech_en.wav` (5.4 s, synthetic Kokoro voice) and that clip tiled with 0.5 s gaps (29.6 s, 106.7 s). Repeated text is not representative of real speech, so treat medium/long as an upper-bound shape, not exact numbers.
+
+| Model | Load | 5.4 s clip | RTF | 29.6 s clip | RTF | 106.7 s clip | RTF | Peak RSS |
+|---|---|---|---|---|---|---|---|---|
+| tiny.en | 0.52 s | 0.48 s | 0.089 | 4.51 s | 0.152 | 17.27 s | 0.162 | 608 MB |
+| base.en | 3.49 s | 0.67 s | 0.124 | 8.08 s | 0.273 | 28.29 s | 0.265 | 959 MB |
+| small.en | 8.74 s | 1.86 s | 0.344 | 19.90 s | 0.672 | 77.79 s | 0.729 | 1822 MB |
+
+"Load" is the first load in a fresh process (includes importing ctranslate2), paid once per service start on the first dictation.
+
+**Decision taken from this:** `recommend_model_size()` no longer counts an Intel GPU as an accelerator. This laptop now gets `base.en` recommended instead of `small.en`.
+
+Not measured yet: real speech from a microphone, idle CPU/RAM of the service over a long session, snap package size, OpenVINO and CUDA engines.
+
+Reproduce:
+
+```bash
+.venv/bin/python benchmarks/flow_latency.py base.en small.en      # models in the HF cache
+MODEL_DIR=/path/to/models/tiny.en .venv/bin/python benchmarks/flow_latency.py tiny.en
+```

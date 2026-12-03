@@ -122,9 +122,14 @@ def test_recommend_model_size_tiny_for_low_ram():
     assert recommend_model_size(profile) == "tiny.en"
 
 
-def test_recommend_model_size_small_with_ram_and_accelerator():
-    profile = HardwareProfile(ram_total_gb=30, openvino_devices=["CPU", "GPU"])
+def test_recommend_model_size_small_with_ram_and_cuda():
+    profile = HardwareProfile(ram_total_gb=30, cuda_device_count=1)
     assert recommend_model_size(profile) == "small.en"
+
+
+def test_recommend_model_size_ignores_intel_gpu_the_default_engine_cannot_use():
+    profile = HardwareProfile(ram_total_gb=30, openvino_devices=["CPU", "GPU"])
+    assert recommend_model_size(profile) == "base.en"
 
 
 def test_recommend_model_size_base_default():

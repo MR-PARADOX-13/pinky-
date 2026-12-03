@@ -14,7 +14,11 @@ def recommend_model_size(profile):
     """A starting point from RAM/accelerator presence - always overridable
     in config.py (WHISPER_MODEL)."""
 
-    has_accelerator = profile.cuda_device_count > 0 or "GPU" in profile.openvino_devices
+    # Only CUDA counts: the default engine (faster-whisper) can't use an Intel
+    # GPU, and the OpenVINO GPU path fails on Arc 140V. Measured on that laptop
+    # (docs/BENCHMARKS.md, 2026-12-03): small.en on CPU takes ~20 s for a 30 s
+    # dictation vs ~8 s for base.en, so recommending it there was a bad default.
+    has_accelerator = profile.cuda_device_count > 0
 
     if profile.ram_total_gb < 4:
         return "tiny.en"
