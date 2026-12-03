@@ -326,3 +326,13 @@ def test_user_stop_and_cancel_are_not_reported_as_auto_stops(fake_stream):
     capture.cancel()
     time.sleep(0.1)
     assert reasons == []
+
+
+def test_read_level_reports_loudest_block_then_resets():
+    capture = make_capture()
+    capture._callback(np.full((16, 1), 0.1, np.float32), 16, None, sd.CallbackFlags())
+    capture._callback(np.full((16, 1), 0.5, np.float32), 16, None, sd.CallbackFlags())
+    capture._callback(np.full((16, 1), 0.2, np.float32), 16, None, sd.CallbackFlags())
+
+    assert capture.read_level() == pytest.approx(0.5)
+    assert capture.read_level() == 0.0  # reset: a silent gap reads as silence

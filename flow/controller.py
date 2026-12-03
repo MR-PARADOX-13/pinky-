@@ -170,6 +170,17 @@ class FlowController:
         self._set_state(State.IDLE)
         return True
 
+    def read_level(self) -> float:
+        """Mic level 0..1 for the indicator: -50 dBFS -> 0, -10 dBFS -> 1.
+        Always 0 unless actually recording."""
+        if self.state != State.RECORDING or self._capture is None:
+            return 0.0
+        rms = self._capture.read_level()
+        if rms <= 0:
+            return 0.0
+        db = 20 * np.log10(rms)
+        return float(min(1.0, max(0.0, (db + 50) / 40)))
+
     def toggle(self):
         """Start if idle, stop if recording."""
         if self.state == State.IDLE:

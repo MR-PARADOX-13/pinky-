@@ -1,6 +1,7 @@
 """Tests for FlowController state machine."""
 
 import numpy as np
+import pytest
 from unittest.mock import Mock, patch, MagicMock
 
 from flow.controller import FlowController, State
@@ -389,3 +390,18 @@ def test_pauses_shorter_than_ten_seconds_do_not_end_a_recording():
     from config import ENDPOINTING_SILENCE_AFTER_SPEECH
 
     assert ENDPOINTING_SILENCE_AFTER_SPEECH is None or ENDPOINTING_SILENCE_AFTER_SPEECH >= 10
+
+
+def test_read_level_maps_dbfs_to_0_1_only_while_recording():
+    controller = FlowController()
+    assert controller.read_level() == 0.0  # idle: never asks the mic
+
+    with patch("flow.controller.AudioCapture") as mock_capture_class:
+        mock_capture = MagicMock()
+        mock_capture_class.return_value = mock_capture
+        controller.start()
+
+        for rms, expected in ((10 ** (-50 / 20), 0.0), (10 ** (-30 / 20), 0.5), (10 ** (-10 / 20), 1.0),
+                              (1.0, 1.0), (1e-6, 0.0), (0.0, 0.0)):
+            mock_capture.read_level.return_value = rms
+            assert controller.read_level() == pytest.approx(expected, abs=1e-9)

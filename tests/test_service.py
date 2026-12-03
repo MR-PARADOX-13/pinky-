@@ -415,3 +415,84 @@ def test_service_plain_dictation_without_prefix_is_unaffected():
 
         service.TranscriptReady.assert_called_once_with("hello world")
         mock_get.return_value.copy_to_clipboard.assert_called_once_with("hello world")
+
+
+# ---- indicator feedback: Delivered + Level ------------------------------
+
+def _delivering(mode, inserter):
+    with patch("flow.service.load_mode", return_value=mode):
+        service = FlowService(bus=_private_bus())
+    service._inserter = inserter  # get_inserter() is lazy; never reach the real clipboard
+    service.TranscriptReady = Mock()
+    service.Delivered = Mock()
+    return service
+
+
+@pytest.mark.parametrize("mode,inserter,expected", [
+    ("insert", MagicMock(insert=Mock(return_value=True), last_method="PortalInserter"), ("inserted", True)),
+    ("insert", MagicMock(insert=Mock(return_value=True), last_method="ClipboardInserter"), ("clipboard", True)),
+    ("insert", MagicMock(insert=Mock(return_value=False), last_method="failed"), ("failed", False)),
+    ("clipboard", MagicMock(copy_to_clipboard=Mock(return_value=True)), ("clipboard", True)),
+    ("clipboard", MagicMock(copy_to_clipboard=Mock(return_value=False)), ("failed", False)),
+    ("review", MagicMock(), ("review", True)),
+])
+def test_delivered_reports_how_the_text_actually_arrived(mode, inserter, expected):
+    """The indicator turns green only on Delivered(ok=True), and says
+    "typed" only when the portal paste itself succeeded."""
+    service = _delivering(mode, inserter)
+    service._on_transcript("hello world")
+    service.Delivered.assert_called_once_with(*expected)
+
+
+def test_delivered_failed_when_delivery_raises():
+    service = _delivering("insert", MagicMock(insert=Mock(side_effect=RuntimeError("portal gone"))))
+    service._on_transcript("hello world")
+    service.Delivered.assert_called_once_with("failed", False)
+
+
+def test_delivered_comes_after_transcript_and_before_idle():
+    order = []
+    service = _delivering("insert", MagicMock(insert=Mock(return_value=True), last_method="PortalInserter"))
+    service.TranscriptReady = Mock(side_effect=lambda t: order.append("transcript"))
+    service.Delivered = Mock(side_effect=lambda m, ok: order.append("delivered"))
+    service._controller.finish = Mock(side_effect=lambda: order.append("idle"))
+    service._on_transcript("hello world")
+    assert order == ["transcript", "delivered", "idle"]
+
+
+def test_matched_command_reports_command_and_is_never_typed():
+    inserter = MagicMock(insert=Mock(return_value=True), last_method="PortalInserter")
+    with patch("flow.service.save_mode"):
+        service = _delivering("insert", inserter)
+        service._on_transcript("pinky command switch to review mode")
+    service.Delivered.assert_called_once_with("command", True)
+    inserter.insert.assert_not_called()
+
+
+def test_level_timer_runs_only_while_recording():
+    service = _service()
+    service.StateChanged = Mock()
+    service.Level = Mock()
+    service._controller.read_level = Mock(return_value=0.42)
+    with patch("flow.service.GLib.timeout_add", return_value=7) as add, \
+         patch("flow.service.GLib.source_remove") as remove:
+        service._on_state_changed(State.IDLE, State.RECORDING)
+        service._on_state_changed(State.RECORDING, State.RECORDING)  # no second timer
+        add.assert_called_once_with(service.LEVEL_INTERVAL_MS, service._emit_level)
+
+        assert service._emit_level() is True
+        service.Level.assert_called_once_with(0.42)
+
+        service._on_state_changed(State.RECORDING, State.PROCESSING)
+        remove.assert_called_once_with(7)
+        assert service._level_source is None
+
+
+def test_level_emitter_stops_itself_if_state_left_recording():
+    service = _service()
+    service.Level = Mock()
+    service._state = State.PROCESSING
+    service._level_source = 9
+    assert service._emit_level() is False
+    service.Level.assert_not_called()
+    assert service._level_source is None

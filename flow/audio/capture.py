@@ -90,6 +90,7 @@ class AudioCapture:
 
         self.stop_reason = None
         self.overflows = 0
+        self._level_peak = 0.0
 
         self._lock = threading.Lock()
         self._stream = None
@@ -198,6 +199,16 @@ class AudioCapture:
 
         self._chunks.append(indata.copy())
         self._last_chunk_at = time.monotonic()
+        rms = float(np.sqrt(np.mean(np.square(indata))))
+        if rms > self._level_peak:
+            self._level_peak = rms
+
+    def read_level(self):
+        """Loudest block RMS (0..1 full scale) since the last call, then reset.
+        A number only, for the recording indicator; no audio leaves here."""
+
+        level, self._level_peak = self._level_peak, 0.0
+        return level
 
     def _close(self, reason):
         # Caller holds self._lock.

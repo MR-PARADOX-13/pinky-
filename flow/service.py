@@ -90,6 +90,7 @@ class FlowService(Object):
             run_on_main=GLib.idle_add,  # auto-stops arrive on the capture watchdog thread
         )
         self._state = State.IDLE
+        self._level_source = None
         self._inserter = None  # lazy: constructed on first auto-delivery transcript
         self._mode = load_mode()
         self._skills = build_default_skills(self)
@@ -248,6 +249,19 @@ class FlowService(Object):
         """Emitted when transcription completes."""
         pass
 
+    @dbus_signal(INTERFACE, signature="sb")
+    def Delivered(self, method: str, ok: bool):
+        """After each transcript: how it was delivered ("inserted",
+        "clipboard", "review", "command", "failed") and whether it worked.
+        The indicator shows success only on this, never on a timer."""
+        pass
+
+    @dbus_signal(INTERFACE, signature="d")
+    def Level(self, level: float):
+        """Microphone level 0..1, ~15 times a second, only while recording.
+        A number only - no audio is ever sent."""
+        pass
+
     @dbus_signal(INTERFACE, signature="s")
     def ModeChanged(self, mode: str):
         """Emitted when the output mode changes."""
@@ -257,10 +271,24 @@ class FlowService(Object):
     # Callbacks from FlowController
     # ============================================================
 
+    LEVEL_INTERVAL_MS = 66
+
     def _on_state_changed(self, old_state: State, new_state: State):
         """Controller state changed."""
         self._state = new_state
         self.StateChanged(old_state.value, new_state.value)
+        if new_state == State.RECORDING and self._level_source is None:
+            self._level_source = GLib.timeout_add(self.LEVEL_INTERVAL_MS, self._emit_level)
+        elif new_state != State.RECORDING and self._level_source is not None:
+            GLib.source_remove(self._level_source)
+            self._level_source = None
+
+    def _emit_level(self) -> bool:
+        if self._state != State.RECORDING:
+            self._level_source = None
+            return False
+        self.Level(self._controller.read_level())
+        return True
 
     def _on_error(self, message: str):
         """Controller error."""
@@ -286,7 +314,12 @@ class FlowService(Object):
         if command_text is not None:
             result = self._run_command(command_text)
             if result is not None:
-                text = result
+                # A matched command's status is shown, never typed/copied
+                # into the user's app as if it had been dictated.
+                self.TranscriptReady(result)
+                self.Delivered("command", not result.startswith(("Command failed", "Command cancelled")))
+                self._controller.finish()
+                return
             # else: unmatched - fall through and deliver the ORIGINAL
             # text below, completely unchanged. This (not any denylist)
             # is what guarantees a phrase like "pinky command delete
@@ -295,24 +328,30 @@ class FlowService(Object):
 
         self.TranscriptReady(text)
 
+        delivered, ok = "failed", False
         try:
             if self._mode in ("clipboard", "insert"):
                 if self._inserter is None:
                     self._inserter = get_inserter()
                 if self._mode == "clipboard":
                     success = self._inserter.copy_to_clipboard(text)
+                    delivered, ok = "clipboard", success
                     status = "copied" if success else "copy failed, see above"
                     print(f"[clipboard] {status} ({len(text)} chars)", file=sys.stderr)
                 else:
                     success = self._inserter.insert(text)
                     method = getattr(self._inserter, "last_method", "unknown")
+                    delivered = "inserted" if method == "PortalInserter" else "clipboard"
+                    ok = success
                     status = f"delivered via {method}" if success else "delivery failed"
                     print(f"[insert] {status} ({len(text)} chars)", file=sys.stderr)
             else:
+                delivered, ok = "review", True
                 print(f"[review] awaiting review ({len(text)} chars)", file=sys.stderr)
         except Exception as error:
             print(f"Output delivery failed ({error})", file=sys.stderr)
         finally:
+            self.Delivered(delivered if ok else "failed", ok)
             self._controller.finish()
 
     def _run_command(self, command_text: str) -> Optional[str]:
