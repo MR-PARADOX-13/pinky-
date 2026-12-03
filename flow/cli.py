@@ -97,6 +97,10 @@ class FlowClient:
         """Switch output mode. Returns False for an unrecognized mode."""
         return self.service.SetMode(mode)
 
+    def paste_original(self) -> str:
+        """Swap the last dictation for its unformatted transcript."""
+        return str(self.service.PasteOriginal())
+
     def watch(self, timeout: int = 0):
         """Watch for signals until timeout or Ctrl+C.
 
@@ -266,6 +270,10 @@ def main():
     subparsers.add_parser("cancel", help="Discard recording")
     subparsers.add_parser("toggle", help="Start if idle, stop if recording")
     subparsers.add_parser("state", help="Print current state and output mode")
+    subparsers.add_parser(
+        "paste-original",
+        help="Replace the last dictation with the unformatted transcript (or copy it)",
+    )
 
     mode_parser = subparsers.add_parser("mode", help="Get or set the output mode")
     mode_parser.add_argument(
@@ -364,6 +372,13 @@ def main():
             print("Toggle OK" if result else "Toggle failed")
         elif args.command == "state":
             print(f"{client.state()} (mode: {client.mode()})")
+        elif args.command == "paste-original":
+            print({
+                "replaced": "Replaced the last dictation with the original transcript",
+                "clipboard": "Original transcript copied to the clipboard",
+                "unchanged": "Nothing to do: formatting did not change the last dictation",
+                "unavailable": "No recent dictation to restore",
+            }.get(client.paste_original(), "Paste original failed"))
         elif args.command == "mode":
             if args.value is None:
                 print(client.mode())

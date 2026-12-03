@@ -89,6 +89,16 @@ FUZZY_MATCH_THRESHOLD = 0.75
 ENABLE_FILLER_REMOVAL = False
 ENABLE_SPOKEN_PUNCTUATION = False
 
+# Intelligence Engine mode (flow/text/engine.py, docs/INTELLIGENCE_ENGINE.md):
+# "raw" (as recognised), "light" (the formatter above, default) or "smart"
+# (light + filler removal + explicit number corrections like "2 actually 3").
+TEXT_MODE = "light"
+
+# "Paste original instead" keeps the last raw transcript in memory only, for
+# this long after delivery; it is dropped earlier when a new dictation starts.
+# Nothing is written to disk (there is no history yet).
+ORIGINAL_TRANSCRIPT_SECONDS = 120
+
 # ------------------------------------------------------------
 # MODEL MANAGER (flow/models/manager.py)
 # ------------------------------------------------------------

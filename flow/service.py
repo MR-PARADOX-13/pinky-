@@ -4,7 +4,7 @@ Pinky Flow D-Bus service: io.github.pinky.Flow
 Exposes the FlowController as a D-Bus service so it can be controlled
 from hotkeys, CLI, and GUI.
 
-Methods: Start, Stop, Cancel, Toggle
+Methods: Start, Stop, Cancel, Toggle, SetMode, PasteOriginal
 Properties: State
 Signals: StateChanged, Error, TranscriptReady
 
@@ -23,11 +23,12 @@ from dbus.service import Object, method, signal as dbus_signal
 from dbus.mainloop.glib import DBusGMainLoop, threads_init
 from gi.repository import GLib
 
-from config import HOTKEY_DEBOUNCE_SECONDS, HOTKEY_ENABLE_PORTAL
+from config import HOTKEY_DEBOUNCE_SECONDS, HOTKEY_ENABLE_PORTAL, ORIGINAL_TRANSCRIPT_SECONDS
 from core.permissions import PermissionManager
 from flow.commands import build_default_skills, match_skill, split_command
 from flow.controller import FlowController, State
 from flow.insert import get_inserter
+from flow.insert import focus
 from flow.hotkeys import get_hotkey_manager
 from flow.hotkeys.status import write_status
 from flow.mode import load_mode, save_mode, VALID_MODES
@@ -92,6 +93,8 @@ class FlowService(Object):
         self._state = State.IDLE
         self._level_source = None
         self._inserter = None  # lazy: constructed on first auto-delivery transcript
+        self._original = None  # last dictation for PasteOriginal; memory only
+        self._original_timer = None
         self._mode = load_mode()
         self._skills = build_default_skills(self)
         self._permissions = PermissionManager(confirm_callback=self._confirm_command)
@@ -166,6 +169,60 @@ class FlowService(Object):
     def Toggle(self) -> bool:
         """Start if idle, stop if recording."""
         return self._controller.toggle()
+
+    @method(INTERFACE, in_signature="", out_signature="s")
+    def PasteOriginal(self) -> str:
+        """Swap the last dictation's formatted text for the raw transcript.
+
+        - "replaced": typed text verified in the same, still-focused field
+          and replaced in place (AT-SPI).
+        - "clipboard": the raw transcript was copied instead - the text was
+          delivered by clipboard/review, or the in-place swap could not be
+          verified (focus moved, text edited, no accessibility support).
+        - "unchanged": formatting changed nothing.
+        - "unavailable": nothing kept (expired, new dictation, busy) or the
+          copy failed.
+        Never types into whatever happens to be focused now.
+        """
+        last = self._original
+        if last is None or self._state != State.IDLE:
+            return "unavailable"
+        if last["raw"] == last["final"]:
+            return "unchanged"
+        if last["delivered"] == "inserted" and focus.replace_before_caret(last["target"], last["final"], last["raw"]):
+            last["final"] = last["raw"]
+            return "replaced"
+        try:
+            if self._inserter is None:
+                self._inserter = get_inserter()
+            return "clipboard" if self._inserter.copy_to_clipboard(last["raw"]) else "unavailable"
+        except Exception as error:
+            print(f"Paste original failed ({error})", file=sys.stderr)
+            return "unavailable"
+
+    def _keep_original(self, final: str, delivered: str) -> None:
+        result = self._controller.last_result
+        if result is None or result.final != final:
+            return
+        self._forget_original()
+        self._original = {
+            "raw": result.raw.strip(),
+            "final": final,
+            "delivered": delivered,
+            "target": focus.focused() if delivered == "inserted" else None,
+        }
+        self._original_timer = GLib.timeout_add_seconds(ORIGINAL_TRANSCRIPT_SECONDS, self._original_expired)
+
+    def _original_expired(self) -> bool:
+        self._original_timer = None
+        self._original = None
+        return False
+
+    def _forget_original(self) -> None:
+        self._original = None
+        if self._original_timer is not None:
+            GLib.source_remove(self._original_timer)
+            self._original_timer = None
 
     @method(INTERFACE, in_signature="s", out_signature="b")
     def SetMode(self, mode: str) -> bool:
@@ -277,6 +334,8 @@ class FlowService(Object):
         """Controller state changed."""
         self._state = new_state
         self.StateChanged(old_state.value, new_state.value)
+        if new_state == State.RECORDING:
+            self._forget_original()
         if new_state == State.RECORDING and self._level_source is None:
             self._level_source = GLib.timeout_add(self.LEVEL_INTERVAL_MS, self._emit_level)
         elif new_state != State.RECORDING and self._level_source is not None:
@@ -352,6 +411,8 @@ class FlowService(Object):
             print(f"Output delivery failed ({error})", file=sys.stderr)
         finally:
             self.Delivered(delivered if ok else "failed", ok)
+            if ok:
+                self._keep_original(text, delivered)
             self._controller.finish()
 
     def _run_command(self, command_text: str) -> Optional[str]:

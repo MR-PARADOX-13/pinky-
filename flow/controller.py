@@ -29,6 +29,7 @@ from config import (
     FUZZY_MATCH_THRESHOLD,
     ENABLE_FILLER_REMOVAL,
     ENABLE_SPOKEN_PUNCTUATION,
+    TEXT_MODE,
 )
 
 from flow.audio.capture import AudioCapture, MicrophoneError
@@ -36,8 +37,9 @@ from flow.audio.vad import Endpointer, trim_silence
 from flow.hardware import scan as scan_hardware
 from flow.stt.selector import STTSelector
 from flow.vocabulary import load_vocabulary, load_vocabulary_list
-from flow.replacements import load_replacements, apply_replacements, fuzzy_correct
-from flow.text.basic import format_basic
+from flow.replacements import load_replacements
+from flow.text.engine import TextEngine
+from flow.text.model import Result
 from flow.models.manager import get_active_model_path
 
 
@@ -83,6 +85,17 @@ class FlowController:
         self._vocabulary_list = load_vocabulary_list(VOCABULARY_PATH)
         self._vocabulary = " ".join(self._vocabulary_list)
         self._replacements = load_replacements(REPLACEMENTS_PATH)
+        self._engine = TextEngine(
+            mode=TEXT_MODE,
+            replacements=self._replacements,
+            vocabulary=self._vocabulary_list,
+            fuzzy_threshold=FUZZY_MATCH_THRESHOLD,
+            remove_fillers=ENABLE_FILLER_REMOVAL,
+            spoken_punctuation=ENABLE_SPOKEN_PUNCTUATION,
+        )
+        # The last dictation's raw and formatted text, in memory only, for
+        # "paste original instead" (flow/service.py).
+        self.last_result: Optional[Result] = None
 
     def _set_state(self, new_state: State):
         """Transition to new state and notify listeners."""
@@ -242,15 +255,13 @@ class FlowController:
         try:
             if self._selector is None:
                 self._selector = self._load_backend()
-            text = self._selector.backend.transcribe(audio)
-            text = apply_replacements(text, self._replacements)
-            if FUZZY_MATCH_THRESHOLD is not None:
-                text = fuzzy_correct(text, self._vocabulary_list, threshold=FUZZY_MATCH_THRESHOLD)
-            text = format_basic(
-                text,
-                remove_fillers=ENABLE_FILLER_REMOVAL,
-                spoken_punctuation=ENABLE_SPOKEN_PUNCTUATION,
-            )
+            raw = self._selector.backend.transcribe(audio)
+            try:
+                self.last_result = self._engine.process(raw)
+            except Exception as error:  # never lose a dictation to formatting
+                print(f"Text engine failed ({type(error).__name__}); delivering the raw transcript")
+                self.last_result = Result(raw or "", (raw or "").strip(), "fallback")
+            text = self.last_result.final
             self._set_state(State.INSERTING)
             self.on_transcript(text)
             return text
