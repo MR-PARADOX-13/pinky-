@@ -192,6 +192,40 @@ def _run_models_command(args) -> None:
         print(f"Active model: {args.name or '(cleared - using config.WHISPER_MODEL)'}")
 
 
+INSERT_TEST_TEXT = "Pinky test: héllo ✓ — https://example.com/a_b?x=1 `code` \"quotes\"\nsecond line"
+
+
+def _run_setup_insert(args) -> int:
+    from config import INSERT_TOKEN_PATH
+    from flow.insert.portal import PortalInserter
+
+    if args.revoke:
+        INSERT_TOKEN_PATH.unlink(missing_ok=True)
+        print("Automatic typing permission forgotten. Insert mode now falls back to the clipboard.")
+        return 0
+    inserter = PortalInserter()
+    if not args.test:
+        print("Approve the desktop's \"Remote desktop\" / \"Allow input\" dialog (keyboard only, remembered)...")
+        try:
+            inserter.setup()
+        except Exception as error:
+            print(f"Not enabled: {error}", file=sys.stderr)
+            return 1
+        print("Automatic typing enabled. Switch to it with: pinky-flow mode insert")
+        print("Check it with: pinky-flow setup-insert --test")
+        return 0
+    import time
+
+    print("Focus a text field now; pasting a test line in 5 seconds...")
+    time.sleep(5)
+    if inserter.insert(INSERT_TEST_TEXT):
+        print("Sent. Compare what appeared with:")
+        print(INSERT_TEST_TEXT)
+        return 0
+    print(f"Not inserted: {inserter.last_failure}", file=sys.stderr)
+    return 1
+
+
 def main():
     """CLI entry point."""
     parser = argparse.ArgumentParser(
@@ -245,6 +279,12 @@ def main():
     use_parser = models_sub.add_parser("use", help="Set the active model (omit name to clear)")
     use_parser.add_argument("name", nargs="?", default=None)
 
+    insert_parser = subparsers.add_parser(
+        "setup-insert", help="Allow automatic typing (shows the desktop's permission dialog once)"
+    )
+    insert_parser.add_argument("--revoke", action="store_true", help="Forget the saved permission")
+    insert_parser.add_argument("--test", action="store_true", help="Paste a test line into the focused window after 5 s")
+
     args = parser.parse_args()
 
     if not args.command:
@@ -262,6 +302,9 @@ def main():
     if args.command == "models":
         _run_models_command(args)
         return
+
+    if args.command == "setup-insert":
+        sys.exit(_run_setup_insert(args))
 
     from dbus.exceptions import DBusException
 

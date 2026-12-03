@@ -113,6 +113,15 @@ ACTIVE_MODEL_PATH = Path.home() / ".config" / "pinky" / "active-model.txt"
 OUTPUT_MODE_PATH = Path.home() / ".config" / "pinky" / "flow-mode.txt"
 DEFAULT_OUTPUT_MODE = "clipboard"
 
+# "insert" mode (flow/insert/portal.py): RemoteDesktop portal restore token,
+# obtained once by `pinky-flow setup-insert`. Delete it to revoke.
+INSERT_TOKEN_PATH = Path.home() / ".config" / "pinky" / "insert-portal-token"
+# Paste chord sent through the portal, as X keysyms: Shift_L + Insert.
+# Ctrl+V is literal ^V in terminals; Ctrl+Shift+V opens Markdown preview in VS Code.
+INSERT_PASTE_KEYSYMS = (0xFFE1, 0xFF63)
+# Seconds before the user's previous clipboard text is put back.
+INSERT_RESTORE_CLIPBOARD_DELAY = 1.0
+
 # ------------------------------------------------------------
 # HOTKEY (flow/hotkeys/)
 # ------------------------------------------------------------

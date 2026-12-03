@@ -1,7 +1,8 @@
 """Output mode: how a completed transcript is delivered.
 
 clipboard (default): copied to clipboard automatically.
-insert: try direct insertion (portal spike/fallback chain), else clipboard+notify.
+insert: paste into the focused app via the RemoteDesktop portal (after
+`pinky-flow setup-insert`), else clipboard + a notification saying why.
 review: no automatic delivery; TranscriptReady is shown for manual copy/insert.
 """
 

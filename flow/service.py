@@ -301,16 +301,16 @@ class FlowService(Object):
                 if self._mode == "clipboard":
                     success = self._inserter.copy_to_clipboard(text)
                     status = "copied" if success else "copy failed, see above"
-                    print(f"[clipboard] {status}: {text!r}", file=sys.stderr)
+                    print(f"[clipboard] {status} ({len(text)} chars)", file=sys.stderr)
                 else:
                     success = self._inserter.insert(text)
                     method = getattr(self._inserter, "last_method", "unknown")
                     status = f"delivered via {method}" if success else "delivery failed"
-                    print(f"[insert] {status}: {text!r}", file=sys.stderr)
+                    print(f"[insert] {status} ({len(text)} chars)", file=sys.stderr)
             else:
-                print(f"[review] awaiting review: {text!r}", file=sys.stderr)
+                print(f"[review] awaiting review ({len(text)} chars)", file=sys.stderr)
         except Exception as error:
-            print(f"Output delivery failed ({error}): {text!r}", file=sys.stderr)
+            print(f"Output delivery failed ({error})", file=sys.stderr)
         finally:
             self._controller.finish()
 
@@ -377,7 +377,10 @@ class FlowService(Object):
 
 def main():
     """Entry point: pinky-flow-service command."""
+    from flow.insert.focus import start_tracking
+
     service = FlowService(enable_hotkey=True)
+    start_tracking()  # password-field guard for insert mode (best effort)
     service.run()
 
 

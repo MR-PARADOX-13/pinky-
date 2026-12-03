@@ -1,6 +1,7 @@
 """Text insertion backends: how dictated text gets into applications.
 
-Ordered fallback chain (Phase 6): portal RemoteDesktop -> clipboard+notify.
+Ordered fallback chain: RemoteDesktop portal paste (flow/insert/portal.py)
+-> clipboard + notification saying why.
 get_inserter() always returns an inserter with clipboard fallback when any
 clipboard tool exists.
 """
@@ -29,17 +30,17 @@ class Inserter:
 
 
 def get_inserter() -> Inserter:
-    """Best available inserter. Portal is tried for direct insertion;
-    clipboard is always the guaranteed fallback floor when available."""
+    """Portal paste (when set up) with clipboard+notify as the floor."""
     from flow.insert.clipboard import ClipboardInserter
     from flow.insert.composite import CompositeInserter
+    from flow.insert.focus import is_password_focused
 
     clipboard = ClipboardInserter()
     primary = None
     try:
         from flow.insert.portal import PortalInserter
 
-        primary = PortalInserter()
+        primary = PortalInserter(clipboard=clipboard, is_sensitive=is_password_focused)
     except Exception as error:
         print(f"Portal inserter unavailable, using clipboard fallback: {error}")
     return CompositeInserter(primary=primary, fallback=clipboard)

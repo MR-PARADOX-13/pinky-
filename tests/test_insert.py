@@ -74,3 +74,138 @@ def test_clipboard_inserter_requires_tool():
     with patch.object(ClipboardInserter, "_find_clipboard_tool", return_value=None):
         with pytest.raises(ImportError):
             ClipboardInserter()
+
+
+# --- RemoteDesktop portal paste (flow/insert/portal.py) ---------------------
+
+from flow.insert.portal import PortalInserter, load_token, save_token  # noqa: E402
+
+
+class FakeClipboard:
+    def __init__(self, previous="old clipboard"):
+        self.previous = previous
+        self.copies = []
+
+    def read_clipboard(self):
+        return self.previous
+
+    def copy_to_clipboard(self, text, primary=False):
+        self.copies.append((text, primary))
+        return True
+
+
+class FakeSession:
+    instances = []
+
+    def __init__(self, fail=None):
+        self.fail = fail
+        self.pressed = []
+        self.closed = False
+        FakeSession.instances.append(self)
+
+    def start(self, token):
+        if self.fail:
+            raise RuntimeError(self.fail)
+        self.token_in = token
+        return "new-token"
+
+    def press(self, keysyms):
+        self.pressed.append(keysyms)
+
+    def close(self):
+        self.closed = True
+
+
+def _portal(tmp_path, token="tok", clipboard=None, fail=None, sensitive=False):
+    path = tmp_path / "token"
+    if token:
+        save_token(token, path)
+    FakeSession.instances = []
+    inserter = PortalInserter(
+        clipboard=clipboard or FakeClipboard(),
+        session_factory=lambda: FakeSession(fail),
+        token_path=path,
+        is_sensitive=lambda: sensitive,
+    )
+    return inserter, path
+
+
+def test_portal_never_prompts_without_a_saved_token(tmp_path):
+    inserter, _ = _portal(tmp_path, token=None)
+    assert inserter.insert("hi") is False
+    assert "setup-insert" in inserter.last_failure
+    assert FakeSession.instances == []  # no session = no permission dialog mid-dictation
+
+
+def test_portal_pastes_via_both_selections_and_rotates_token(tmp_path):
+    from config import INSERT_PASTE_KEYSYMS
+
+    clipboard = FakeClipboard()
+    inserter, path = _portal(tmp_path, clipboard=clipboard)
+    text = "héllo ✓\nline two `code` https://x.y/a_b"
+    with patch("flow.insert.portal.time.sleep"):
+        assert inserter.insert(text) is True
+    session = FakeSession.instances[0]
+    assert session.token_in == "tok"
+    assert session.pressed == [list(INSERT_PASTE_KEYSYMS)]
+    assert session.closed
+    assert clipboard.copies[0] == (text, True)  # exact text, CLIPBOARD + PRIMARY
+    assert load_token(path) == "new-token"
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_portal_restores_previous_clipboard_text(tmp_path):
+    clipboard = FakeClipboard(previous="keep me")
+    inserter, _ = _portal(tmp_path, clipboard=clipboard)
+    with patch("flow.insert.portal.time.sleep"), patch("flow.insert.portal.threading.Timer") as timer:
+        assert inserter.insert("dictated") is True
+    _delay, func, args = timer.call_args[0]
+    func(*args)
+    assert clipboard.copies[-1] == ("keep me", False)
+
+
+def test_portal_skips_password_fields(tmp_path):
+    clipboard = FakeClipboard()
+    inserter, _ = _portal(tmp_path, clipboard=clipboard, sensitive=True)
+    assert inserter.insert("secret") is False
+    assert "password" in inserter.last_failure
+    assert clipboard.copies == [] and FakeSession.instances == []
+
+
+def test_portal_failure_is_reported_and_session_closed(tmp_path):
+    inserter, _ = _portal(tmp_path, fail="denied (code 1)")
+    with patch("flow.insert.portal.time.sleep"):
+        assert inserter.insert("hi") is False
+    assert "denied" in inserter.last_failure
+    assert FakeSession.instances[0].closed
+
+
+def test_composite_tells_the_user_why_it_fell_back():
+    primary = MagicMock(insert=MagicMock(return_value=False), last_failure="not set up")
+    fallback = MagicMock(insert=MagicMock(return_value=True))
+    assert CompositeInserter(primary, fallback).insert("hi") is True
+    fallback.insert.assert_called_once_with("hi", reason="not set up")
+
+
+def test_clipboard_read_skips_images():
+    inserter = ClipboardInserter()
+    inserter.clipboard_tool = "wl-copy"
+    types = MagicMock(stdout="image/png\ntext/plain\n", returncode=0)
+    with patch("subprocess.run", return_value=types):
+        assert inserter.read_clipboard() is None
+
+
+def test_clipboard_read_returns_text():
+    inserter = ClipboardInserter()
+    inserter.clipboard_tool = "wl-copy"
+    responses = [MagicMock(stdout="text/plain;charset=utf-8\n"), MagicMock(stdout="ü\n".encode(), returncode=0)]
+    with patch("subprocess.run", side_effect=responses):
+        assert inserter.read_clipboard() == "ü\n"
+
+
+def test_clipboard_copy_primary_sets_both_selections():
+    inserter = ClipboardInserter()
+    inserter.clipboard_tool = "wl-copy"
+    with patch("subprocess.run") as run:
+        assert inserter.copy_to_clipboard("x", primary=True)
+    assert [c[0][0] for c in run.call_args_list] == [["wl-copy"], ["wl-copy", "--primary"]]
