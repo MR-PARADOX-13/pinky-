@@ -84,3 +84,4 @@ snap connections pinky-ai
 ## Log
 
 - 2026-12-03: audit; fixes #1–#13; insertion, hotkey setup, first run, pinned models, snap yaml, docs.
+- 2026-12-03: indicator rewrite and white-box fix (headless GNOME Shell tests); `scripts/flow/uninstall.sh` with a sandbox install/uninstall test; real service crash recovery checked (SIGKILL → back on D-Bus in ~2 s). Product audit and milestones: [`PRODUCT_ROADMAP.md`](PRODUCT_ROADMAP.md).
