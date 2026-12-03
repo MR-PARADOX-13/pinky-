@@ -159,6 +159,9 @@ HOTKEY_DEFAULT_TRIGGER = "<Super><Alt>d"
 # Flip back to True only after confirming on this machine that
 # BindShortcuts honors a trigger that doesn't collide with something
 # like terminal EOF.
+# Likely cause, fixed since: the trigger was sent as '<Super><Alt>d' (GTK
+# syntax) instead of the spec's 'ALT+LOGO+d'. Stays off until
+# tests/manual/test_portal_hotkey.py confirms the dialog offers Super+Alt+D.
 HOTKEY_ENABLE_PORTAL = False
 
 # Written by the running service after it registers (or fails to) a

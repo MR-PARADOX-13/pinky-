@@ -226,6 +226,32 @@ def _run_setup_insert(args) -> int:
     return 1
 
 
+def _run_setup_hotkey(args) -> int:
+    from config import HOTKEY_DEFAULT_TRIGGER
+    from flow.hotkeys import gnome
+
+    accel = args.accel or HOTKEY_DEFAULT_TRIGGER
+    if gnome.parse(accel) is None:
+        print(f"Not a valid shortcut: {accel!r} (example: '<Super><Alt>d')", file=sys.stderr)
+        return 2
+    try:
+        conflicts = gnome.find_conflicts(accel)
+        if conflicts and not args.force:
+            print(f"{accel} is already used by:", file=sys.stderr)
+            for conflict in conflicts:
+                print(f"  - {conflict}", file=sys.stderr)
+            print("Pick another key, or pass --force.", file=sys.stderr)
+            return 1
+        gnome.install(accel)
+    except Exception as error:
+        print(f"Could not set the shortcut ({error}).", file=sys.stderr)
+        print("Add it by hand: Settings > Keyboard > View and Customize Shortcuts > Custom Shortcuts,", file=sys.stderr)
+        print(f"command: {gnome.TOGGLE_COMMAND}", file=sys.stderr)
+        return 1
+    print(f"{accel} now starts/stops dictation (needs the Pinky Flow service running).")
+    return 0
+
+
 def main():
     """CLI entry point."""
     parser = argparse.ArgumentParser(
@@ -285,6 +311,12 @@ def main():
     insert_parser.add_argument("--revoke", action="store_true", help="Forget the saved permission")
     insert_parser.add_argument("--test", action="store_true", help="Paste a test line into the focused window after 5 s")
 
+    hotkey_parser = subparsers.add_parser(
+        "setup-hotkey", help="Bind a GNOME shortcut to start/stop dictation (checks for conflicts)"
+    )
+    hotkey_parser.add_argument("accel", nargs="?", default=None, help="GTK accelerator, e.g. '<Super><Alt>d'")
+    hotkey_parser.add_argument("--force", action="store_true", help="Bind even if the key is already used")
+
     args = parser.parse_args()
 
     if not args.command:
@@ -302,6 +334,9 @@ def main():
     if args.command == "models":
         _run_models_command(args)
         return
+
+    if args.command == "setup-hotkey":
+        sys.exit(_run_setup_hotkey(args))
 
     if args.command == "setup-insert":
         sys.exit(_run_setup_insert(args))

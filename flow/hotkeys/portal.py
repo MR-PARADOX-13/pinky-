@@ -22,6 +22,7 @@ from gi.repository import GLib
 from dbus.mainloop.glib import DBusGMainLoop
 
 from flow.hotkeys import HotkeyManager
+from flow.hotkeys.gnome import to_portal_trigger
 
 APP_ID = "io.github.pinky.Flow"
 
@@ -96,7 +97,9 @@ class PortalHotkeyManager(HotkeyManager):
             shortcut_props = dbus.Dictionary(
                 {
                     "description": dbus.String(description),
-                    "preferred_trigger": dbus.String(HOTKEY_DEFAULT_TRIGGER),
+                    # Spec format (LOGO+ALT+d), not GTK's <Super><Alt>d: GNOME
+                    # mis-parsed the GTK form and offered Ctrl+D instead.
+                    "preferred_trigger": dbus.String(to_portal_trigger(HOTKEY_DEFAULT_TRIGGER)),
                 },
                 signature="sv",
             )

@@ -121,3 +121,50 @@ def test_get_hotkey_manager_skips_portal_when_not_preferred():
 
 
 # Integration tests: get_hotkey_manager() logic (requires portal setup)
+
+
+# --- GNOME custom shortcut + trigger format (flow/hotkeys/gnome.py) ---------
+
+from flow.hotkeys import gnome  # noqa: E402
+
+
+def test_parse_normalises_modifier_aliases():
+    assert gnome.parse("<Primary><Alt>T") == gnome.parse("<Control><Alt>t")
+    assert gnome.parse("<Super>d") == (frozenset({"super"}), "d")
+    assert gnome.parse("") is None and gnome.parse("<Super>") is None
+
+
+def test_portal_trigger_uses_spec_format_not_gtk_accelerators():
+    # GNOME's portal mis-read '<Super><Alt>d' and offered Ctrl+D (commit 2df495f).
+    assert gnome.to_portal_trigger("<Super><Alt>d") == "ALT+LOGO+d"
+    assert gnome.to_portal_trigger("<Control><Shift>space") == "CTRL+SHIFT+space"
+
+
+class FakeSettings:
+    def __init__(self, values):
+        self.values = values
+        self.props = MagicMock()
+        self.props.settings_schema.list_keys.return_value = list(values)
+
+    def get_value(self, key):
+        return MagicMock(unpack=MagicMock(return_value=self.values[key]))
+
+    def get_strv(self, key):
+        return self.values[key]
+
+    def get_string(self, key):
+        return self.values[key]
+
+
+def test_find_conflicts_checks_builtin_and_custom_shortcuts():
+    ours = gnome.SLOT_PATH
+    other = "/custom/other/"
+    stores = {
+        ("org.gnome.shell.keybindings", None): FakeSettings({"toggle-overview": ["<Super>s"], "x": ["<Alt><Super>D"]}),
+        (gnome.MEDIA_KEYS, None): FakeSettings({"custom-keybindings": [ours, other], "screensaver": ["<Super>l"]}),
+        (gnome.CUSTOM_SCHEMA, other): FakeSettings({"binding": "<Super><Alt>d", "name": "Mine"}),
+        (gnome.CUSTOM_SCHEMA, ours): FakeSettings({"binding": "<Super><Alt>d", "name": "Pinky"}),
+    }
+    with patch.object(gnome, "_settings", side_effect=lambda schema, path=None: stores.get((schema, path))):
+        conflicts = gnome.find_conflicts("<Super><Alt>d")
+    assert conflicts == ["org.gnome.shell.keybindings x", "custom shortcut 'Mine'"]  # never our own slot
