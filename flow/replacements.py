@@ -56,8 +56,9 @@ def load_replacements(path: Path) -> dict:
     return replacements
 
 
-def apply_replacements(text: str, replacements: dict) -> str:
-    """Apply `replacements` to `text`: case-insensitive, whole-word, longest first."""
+def apply_replacements(text: str, replacements: dict, edits: list = None) -> str:
+    """Apply `replacements` to `text`: case-insensitive, whole-word, longest first.
+    `edits`, if given, collects (before, after, offset) for each change."""
     if not text or not replacements:
         return text
 
@@ -66,7 +67,13 @@ def apply_replacements(text: str, replacements: dict) -> str:
     for wrong in sorted(replacements, key=len, reverse=True):
         right = replacements[wrong]
         pattern = r"\b" + re.escape(wrong) + r"\b"
-        text = re.sub(pattern, right, text, flags=re.IGNORECASE)
+
+        def replace(match, right=right):
+            if edits is not None and match.group(0) != right:
+                edits.append((match.group(0), right, match.start()))
+            return right
+
+        text = re.sub(pattern, replace, text, flags=re.IGNORECASE)
 
     return text
 
@@ -76,6 +83,7 @@ def fuzzy_correct(
     vocabulary: list,
     threshold: float = FUZZY_MATCH_THRESHOLD,
     min_word_length: int = FUZZY_MATCH_MIN_WORD_LENGTH,
+    edits: list = None,
 ) -> str:
     """Catches NEW mis-hearings of critical terms that apply_replacements()
     hasn't seen before (exact-match can only fix mis-spellings already
@@ -105,14 +113,24 @@ def fuzzy_correct(
 
         word_lower = word.lower()
         best_target, best_ratio = None, 0.0
+        matcher = SequenceMatcher(None, word_lower)
         for target in targets:
             target_lower = target.lower()
             if word_lower == target_lower:
                 return word  # already correct
-            ratio = SequenceMatcher(None, word_lower, target_lower).ratio()
+            matcher.set_seq2(target_lower)
+            # quick_ratio() is an upper bound of ratio(): a target that can't
+            # reach the threshold can't be chosen, so skip the full compare.
+            if matcher.quick_ratio() < threshold:
+                continue
+            ratio = matcher.ratio()
             if ratio > best_ratio:
                 best_target, best_ratio = target, ratio
 
-        return best_target if best_ratio >= threshold else word
+        if best_ratio < threshold:
+            return word
+        if edits is not None:
+            edits.append((word, best_target, match.start()))
+        return best_target
 
     return _WORD.sub(correct_word, text)
