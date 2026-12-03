@@ -60,7 +60,7 @@ def test_light_mode_matches_legacy_pipeline_on_random_text(fillers, punctuation)
     checked the same way during development with zero differences."""
     words = ["the", "The", "THE", "cat", "um", "uh", "comma", "new", "line", "period", "full",
              "stop", "question", "mark", "santosh", "nantosh", "viscoflow", "q", "hello",
-             "I", "is", "5", "3.5", "?", "!", ".", ",", "  ", "\t", "నమస్కారం"]
+             "I", "is", "5", "3.5", "?", "!", ".", ",", "  ", "\t"]
     engine = _engine(remove_fillers=fillers, spoken_punctuation=punctuation)
     rng = random.Random(7)
     for _ in range(1500):
@@ -78,6 +78,8 @@ def test_light_mode_matches_legacy_pipeline_on_random_text(fillers, punctuation)
      "WhisperFlow see https://x.io/viscoflow."),
     # A sentence that starts with a protected span is not capitalised mid-sentence.
     ("my_file.py is ready", "my_file.py Is ready.", "my_file.py is ready."),
+    # English filler rules are not applied to text that is mostly another script.
+    ("నమస్కారం uh ఎలా", "నమస్కారం ఎలా.", "నమస్కారం uh ఎలా."),
     # Repeated numbers and negations can be meant, like repeated digits.
     ("one one two", "One two.", "One one two."),
     ("no no no", "No.", "No no no."),
@@ -123,13 +125,13 @@ def test_guard_rejects_a_number_change_declared_under_the_wrong_rule():
 
 def test_guard_accepts_an_explicit_validated_correction():
     text = "meet at 2 actually 3"
-    edit = Edit("backtrack.number", "2 actually ", "", 8)
+    edit = Edit("backtrack.correction", "2 actually ", "", 8)
     assert check(text, "meet at 3", [edit], CTX) == ""
 
 
 def test_guard_rejects_a_backtrack_edit_that_is_not_in_the_text():
     # Declared as a correction, but the input has no trigger at that place.
-    edit = Edit("backtrack.number", "2 ", "", 8)
+    edit = Edit("backtrack.correction", "2 ", "", 8)
     assert check("meet at 2 3", "meet at 3", [edit], CTX)
 
 

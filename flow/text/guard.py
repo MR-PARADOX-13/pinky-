@@ -7,7 +7,7 @@ flags...), numbers with units, negations, dictionary terms, names and plain
 words - and every token that disappeared or appeared must be covered by an
 edit whose rule is allowed to touch that kind of token.
 
-So an explicit correction ("2 actually 3" -> "3", rule backtrack.number,
+So an explicit correction ("2 actually 3" -> "3", rule backtrack.correction,
 validated against the text) may remove the 2, while a stage that silently
 turns 2 into 3, or drops a "not", is rejected and rolled back.
 
@@ -21,6 +21,14 @@ from functools import lru_cache
 
 from flow.text.basic import FILLER_WORDS, PUNCTUATION_COMMANDS
 
+# Smart mode adds these to the light-mode commands (flow/text/stages.py).
+SMART_PUNCTUATION = {
+    "new paragraph": ("\n\n", False),
+    "colon": (":", True),
+    "exclamation point": ("!", True),
+}
+ALL_PUNCTUATION = {**PUNCTUATION_COMMANDS, **SMART_PUNCTUATION}
+
 PROTECTED = re.compile(
     r"""
     (?P<email>\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b)
@@ -32,7 +40,7 @@ PROTECTED = re.compile(
   | (?P<flag>(?<![\w-])--?[A-Za-z][\w-]*)
   | (?P<camel>\b[a-z]+(?:[A-Z][a-z0-9]*)+\b)
   | (?P<snake>\b[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+\b)
-  | (?P<code>\S*(?:[=<>|&$;{}\[\]\\^]|::|->|\(\))\S*)
+  | (?P<code>(?<!\S)\S*?(?:[=<>|&$;{}\[\]\\^]|::|->|\(\))\S*)
     """,
     re.VERBOSE,
 )
@@ -54,10 +62,29 @@ NUMBER = r"(?:" + DIGITS + r"|\b(?:" + "|".join(sorted(NUMBER_WORDS, key=len, re
 _TOKEN = re.compile(r"(?P<num>" + DIGITS + r")|(?P<word>[^\W\d_]+(?:['’][^\W\d_]+)*)", re.IGNORECASE)
 
 
-def split_protected(text: str) -> list:
-    """[(is_protected, chunk), ...] covering `text` exactly."""
+@lru_cache(maxsize=256)  # stages and the guard split the same texts; result is a tuple
+def split_protected(text: str, extra=None) -> tuple:
+    """[(is_protected, chunk), ...] covering `text` exactly. `extra` is an
+    optional compiled pattern of more spans to protect (dictionary terms)."""
     chunks, pos = [], 0
     for match in PROTECTED.finditer(text):
+        if match.start() > pos:
+            chunks.append((False, text[pos:match.start()]))
+        chunks.append((True, match.group(0)))
+        pos = match.end()
+    if pos < len(text):
+        chunks.append((False, text[pos:]))
+    if extra is None:
+        return tuple(chunks)
+    out = []
+    for protected, chunk in chunks:
+        out += [(True, chunk)] if protected else split_by(chunk, extra)
+    return tuple(out)
+
+
+def split_by(text: str, pattern) -> list:
+    chunks, pos = [], 0
+    for match in pattern.finditer(text):
         if match.start() > pos:
             chunks.append((False, text[pos:match.start()]))
         chunks.append((True, match.group(0)))
@@ -98,7 +125,8 @@ def tokens(text: str, terms=frozenset()) -> Counter:
 
 
 # Which kinds of token each rule may remove or add. A rule not listed here
-# is not authorised to change anything.
+# is not authorised to change anything. Stages with their own detectors add
+# rules through register().
 SCOPE = {
     "replacement.user": {"word", "name", "term", "number", "negation", "protected"},
     "vocabulary.fuzzy": {"word", "name", "term"},
@@ -108,13 +136,43 @@ SCOPE = {
     "repeat.collapse": {"word", "name", "term"},
     "casing.first_letter": {"word", "name"},
     "casing.terminal": set(),
-    "backtrack.number": {"number", "word", "name"},
+    "backtrack.correction": {"number", "word", "name", "term"},
 }
+VALIDATORS = {}
 
-_BACKTRACK_TRIGGERS = ("actually", "i mean", "sorry", "or rather", "make that", "scratch that")
-BACKTRACK = re.compile(
-    r"(?P<old>" + NUMBER + r"),?\s+(?:" + "|".join(t.replace(" ", r"\s+") for t in _BACKTRACK_TRIGGERS)
-    + r"),?\s+(?=" + NUMBER + r")",
+
+def register(rule: str, scope: set, validator) -> None:
+    """validator(edit, stage_input, ctx) -> bool."""
+    SCOPE[rule] = set(scope)
+    VALIDATORS[rule] = validator
+
+
+# ---- explicit corrections: "<old> <trigger> <new>" with old and new of one kind
+_TRIGGERS = ("actually", "i mean", "sorry", "or rather", "make that", "scratch that")
+_NAME_TRIGGERS = ("i mean", "or rather")  # "actually"/"sorry" between names is too often ordinary speech
+_WEEKDAY = r"\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b"
+_MONTH = r"(?:january|february|march|april|may|june|july|august|september|october|november|december)"
+_ORDINAL = r"\d{1,2}(?:st|nd|rd|th)"
+_DATE = (r"\b" + _MONTH + r"\s+\d{1,2}(?:st|nd|rd|th)?\b"
+         r"|\b\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?" + _MONTH + r"\b"
+         r"|\bthe\s+" + _ORDINAL + r"\b")
+_NAME = r"(?-i:\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\b)"
+
+
+def _correction(kind: str, value: str, triggers) -> str:
+    trigger = "|".join(t.replace(" ", r"\s+") for t in triggers)
+    return rf"(?P<{kind}>{value}),?\s+(?:{trigger}),?\s+(?={value})"
+
+
+# One alternation, so a single pass reports offsets in the stage's input.
+CORRECTION = re.compile(
+    "|".join([
+        _correction("date", _DATE, _TRIGGERS),
+        _correction("weekday", _WEEKDAY, _TRIGGERS),
+        _correction("month", r"\b" + _MONTH + r"\b", _TRIGGERS),
+        _correction("number", NUMBER, _TRIGGERS),
+        _correction("name", _NAME, _NAME_TRIGGERS),
+    ]),
     re.IGNORECASE,
 )
 
@@ -123,6 +181,8 @@ def _valid(edit, text: str, ctx) -> bool:
     """Structural check that an edit is what its rule says it is."""
     rule, before, after = edit.rule, edit.before, edit.after
     words = before.split()
+    if rule in VALIDATORS:
+        return bool(VALIDATORS[rule](edit, text, ctx))
     if rule == "replacement.user":
         return ctx.replacements.get(before.lower()) == after
     if rule == "vocabulary.fuzzy":
@@ -130,7 +190,7 @@ def _valid(edit, text: str, ctx) -> bool:
     if rule == "whitespace.collapse":
         return before.split() == after.split()
     if rule == "punctuation.spoken":
-        command = PUNCTUATION_COMMANDS.get(" ".join(words).lower())
+        command = ALL_PUNCTUATION.get(" ".join(words).lower())
         return command is not None and after.strip() == command[0].strip()
     if rule == "filler.remove":
         return before.strip().lower() in FILLER_WORDS and not after.strip()
@@ -140,11 +200,10 @@ def _valid(edit, text: str, ctx) -> bool:
         return before.casefold() == after.casefold()
     if rule == "casing.terminal":
         return before == "" and after == "."
-    if rule == "backtrack.number":
-        # Only an explicit "<number> <trigger> <number>" found at that very
-        # place in the stage input; the regex's lookahead requires the
-        # correcting number to follow.
-        match = BACKTRACK.match(text, edit.at)
+    if rule == "backtrack.correction":
+        # Only an explicit "<old> <trigger> <new>" of one kind found at that
+        # very place in the stage input; the lookahead requires <new>.
+        match = CORRECTION.match(text, edit.at)
         return after == "" and match is not None and match.group(0) == before
     return False
 

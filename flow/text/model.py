@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class Edit:
-    rule: str      # e.g. "backtrack.number"; flow/text/guard.py SCOPE lists them
+    rule: str      # e.g. "backtrack.correction"; flow/text/guard.py SCOPE lists them
     before: str
     after: str
     at: int        # offset in the text the stage received
@@ -18,6 +18,7 @@ class Context:
     vocabulary: tuple = ()
     terms: frozenset = frozenset()                     # lower-cased single-word dictionary terms
     fuzzy_threshold: float = None
+    term_pattern: object = None                        # compiled; None = terms not protected
 
 
 @dataclass(frozen=True)
