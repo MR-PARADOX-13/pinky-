@@ -121,27 +121,14 @@ This removes the app and the snap's own data. Add `--purge` to skip the automati
 
 ### From source
 
-1. Stop and remove the service:
+    scripts/flow/uninstall.sh            # keeps ~/.config/pinky and your models
+    scripts/flow/uninstall.sh --purge    # also deletes settings and models
 
-       systemctl --user disable --now pinky-flow.service
-       rm ~/.config/systemd/user/pinky-flow.service
-       systemctl --user daemon-reload
-
-2. Remove the shell extension:
-
-       gnome-extensions disable pinky-flow-indicator@pinky.local
-       rm -r ~/.local/share/gnome-shell/extensions/pinky-flow-indicator@pinky.local
-
-3. Remove the launchers:
-
-       rm ~/.local/share/applications/io.github.pinky.Flow.desktop \
-          ~/.local/share/applications/io.github.pinky.FlowUI.desktop
-
-4. Delete the repository folder (and its `.venv`).
+It stops and removes the user service, the recording indicator, the launchers and icons, and the Pinky Flow keyboard shortcut (your other custom shortcuts are kept). Log out and back in to unload the indicator completely. Then delete the repository folder (and its `.venv`).
 
 ### Both: settings, models and the shortcut
 
-These live outside the snap and the repository, so remove them by hand.
+From source, `scripts/flow/uninstall.sh` (with `--purge`) already removes all of these. For the snap, remove them by hand:
 
 - Settings (vocabulary, replacements, mode, active model, automatic-typing permission):
 
