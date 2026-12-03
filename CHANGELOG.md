@@ -8,6 +8,10 @@ This changelog covers Pinky Flow (dictation) only, not the Pinky chat assistant 
 
 First release of Pinky Flow: private, offline voice dictation for GNOME on Ubuntu.
 
+### Changed
+
+- Light formatting no longer edits inside emails, code (`a==b`, `$HOME`, `x->y`), short flags (`-rf`) or version numbers, keeps repeated number words and negations ("one one two", "no no"), and no longer capitalises the second word when a sentence starts with a file name or other protected text.
+
 ### Added
 
 - Offline dictation pipeline: microphone capture, voice activity detection, faster-whisper speech recognition (CPU, int8), text formatting and delivery. No network, no API key, no account.
@@ -22,6 +26,8 @@ First release of Pinky Flow: private, offline voice dictation for GNOME on Ubunt
 - Model manager: catalog of tiny.en, base.en, small.en, distil-small.en and large-v3-turbo; download on request with progress and resume; verify, delete and switch models. Models are stored under `$XDG_DATA_HOME/pinky/models`.
 - Custom vocabulary (`vocabulary.txt`) to bias recognition toward names and terms, a replacement map (`replacements.txt`), and fuzzy correction of new mis-hearings of vocabulary words.
 - Voice command mode with a fixed allowlist of two actions: "pinky command switch to review mode" and "pinky command switch to clipboard mode". Anything else is typed as text. Nothing is ever executed from speech.
+- Pinky Intelligence Engine (`flow/text/engine.py`): text formatting as separate stages in three modes, `raw`, `light` (default, same output as before) and `smart` (adds filler removal and explicit number corrections such as "at 2 actually 3" → "at 3"). A meaning guard checks every stage: numbers with units, negations, names, dictionary words, URLs, emails, paths, code and command flags may only change through a declared, validated edit. A stage that breaks this, or crashes, is undone on its own and the rest still runs. Set the mode with `TEXT_MODE` in `config.py`.
+- `pinky-flow paste-original` (D-Bus `PasteOriginal`): swaps the last dictation for the unformatted transcript, in place only when the same text field still has focus and the text before the cursor is exactly what was pasted (checked through accessibility); otherwise it copies the original to the clipboard and never types into another app.
 - Pluggable speech engine registry with priority-based fallback: faster-whisper CPU (default), faster-whisper CUDA, OpenVINO CPU and GPU (optional extra).
 - Read-only hardware scanner and `pinky-flow diagnose [--json]` report that contains no personal data.
 - Snap packaging recipe (`pinky-ai`, core24, strict confinement).

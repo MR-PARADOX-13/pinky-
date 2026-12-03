@@ -103,8 +103,8 @@ original phases). Related: [competitor analysis](COMPETITOR_ANALYSIS.md),
 
 ## 2. Decisions needed from you
 
-1. **Licence.** No LICENSE file; nothing can be released without one.
-2. **Dictation history.** It changes the privacy promise. Proposed: opt-in, off by default, local only, retention limit, one-click clear, never in logs.
+1. **Licence.** Proposed MIT (2026-12-03). Dependencies checked, all compatible ([LICENSE_REVIEW.md](LICENSE_REVIEW.md)); waiting for you to confirm the indicator artwork's origin before adding the LICENSE file.
+2. **Dictation history.** Proposed 2026-12-03: opt-in, off by default, 30-day retention, local only, one-click clear, never in logs. Not built.
 3. ~~Ollama~~ **Decided 2026-12-03** by the product brief: an optional local model stage is allowed — off by default, `localhost` only, guarded, and shipped only if it beats the deterministic pipeline on the evaluation corpus ([INTELLIGENCE_ENGINE.md](INTELLIGENCE_ENGINE.md) §7). Recorded in `ROADMAP.md`.
 4. **Push-to-talk route**: GlobalShortcuts portal (blocked on the manual portal test) — evdev is excluded because it needs the `input` group.
 
@@ -126,7 +126,7 @@ Done here: uninstall script + sandbox install/uninstall test; real service crash
 
 ### M1 — Intelligence Engine foundation (next)
 
-1. Engine skeleton, guard and `light` mode reproducing today's output exactly; raw transcript kept for "paste original" ([INTELLIGENCE_ENGINE.md](INTELLIGENCE_ENGINE.md) §12 step 1).
+1. ✅ (2026-12-03, Stage 3A) Engine, guard, `raw`/`light`/`smart` modes, number self-corrections, "paste original" ([INTELLIGENCE_ENGINE.md](INTELLIGENCE_ENGINE.md) §13). In-place paste-original still needs a real-desktop check.
 2. Settings store (`~/.config/pinky/settings.json`, defaults = today's `config.py` constants) and Preferences switches for mode, fillers, spoken punctuation, microphone, language. Unblocks everything below.
 
 ### M2 — Smart dictation

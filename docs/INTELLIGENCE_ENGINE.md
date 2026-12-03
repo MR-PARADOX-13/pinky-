@@ -1,8 +1,9 @@
 # Pinky Intelligence Engine — architecture
 
-Status: **design, not built** (2026-12-03). Replaces the single function
-`flow/text/basic.py:format_basic()` with a pipeline of small, testable
-stages, without changing today's output until the user opts in.
+Status (2026-12-03): **foundation built** — engine, guard, `raw`/`light`/`smart`
+modes, the light stages, one smart stage (`backtrack`, numbers only), and
+"paste original instead". See §13 for what was built and how it differs from
+this design. Not built yet: the other smart stages, settings UI, LLM stage.
 
 Requirements this answers: [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md) §TXT.
 Competitor reference: Wispr Flow's Backtrack, cleanup levels, lists, dictionary,
@@ -201,3 +202,70 @@ flow/text/
 5. `snippets` and the dictionary editor (UI) + learning suggestions from history.
 6. Profiles per focused app, `style`.
 7. Optional `llm` stage behind the gate.
+
+## 13. Implementation notes (Stage 3A, 2026-12-03)
+
+**Code:** `flow/text/engine.py` (TextEngine, modes), `flow/text/model.py`
+(Edit, Context, StageResult, Result), `flow/text/stages.py` (all stages in one
+module while they are small), `flow/text/guard.py` (tokens, SCOPE, validators).
+`flow/text/basic.py` is unchanged and remains the reference for light-mode
+compatibility tests.
+
+**Stages built:** `trim` (raw), `replacements`, `vocabulary`, `whitespace`,
+`spoken_punctuation`, `fillers`, `backtrack`, `repeats`, `casing`.
+Smart = light + `fillers` + `backtrack`. Order change from §6: `fillers` runs
+before `backtrack`, so "2 um actually 3" still matches.
+
+**Each stage result** records its input, output, edits, duration, and status
+(`applied`, `unchanged`, `rolled_back`, `failed`) with a reason.
+
+**Guard, as built.** Every change must be declared as an `Edit(rule, before,
+after, at)`. The guard:
+1. validates each edit structurally for its rule (e.g. `replacement.user` must
+   match the user's map; `repeat.collapse` must be one word repeated;
+   `backtrack.number` must be `<number> <trigger> ` found at that offset in
+   the stage input with a number right after it);
+2. compares input and output as multisets of meaning tokens — protected
+   spans, numbers (with units), negations, dictionary terms, names, words —
+   and requires every removed or added token to be covered by an edit whose
+   rule may touch that kind of token (`SCOPE`).
+
+This resolves the number-preservation vs self-correction conflict: only
+`backtrack.number` (and the user's own replacement map) may remove a number,
+and only where the text really says "2 actually 3". A stage that changes 2 to
+3 any other way is rolled back. Passing the guard means every change was
+declared, allowed and well-formed — not that meaning is proven unchanged.
+
+**Protected spans** (never handed to a stage): URLs, emails, backtick code,
+paths, versions (`v1.2.3`), file names, `--flags` and `-f` flags, camelCase,
+snake_case, and tokens with code symbols (`= < > | & $ ; { } [ ] \ ^ :: -> ()`).
+"Terminal commands" are covered only through these pieces (flags, paths,
+symbols), not recognised as whole commands.
+
+**Light-mode compatibility.** All 18 existing formatter cases pass, and a
+seeded fuzz test compares light mode with the old chain. During development
+160,000 random inputs showed zero differences on ordinary words; every
+difference found involved one of these intentional fixes:
+1. no edits inside emails, code symbols, short flags or versions (the old
+   formatter could remove "um" from `um@site.com` or rewrite a URL path);
+2. text that starts with a protected span is not capitalised mid-sentence
+   (`my_file.py Is ready` was a bug);
+3. repeated number words and negations are kept ("one one two", "no no"),
+   like repeated digits already were.
+
+**Paste original.** The service keeps `{raw, final, how delivered, focused
+field}` in memory for `ORIGINAL_TRANSCRIPT_SECONDS` (120 s), dropped when a
+new dictation starts. `PasteOriginal` / `pinky-flow paste-original`:
+- typed text: replaced in place only if the same accessible field still has
+  focus, is not a password field, and the text just before the caret is
+  exactly what was pasted; the original is inserted before the old text is
+  deleted, so a failure never loses text;
+- otherwise (clipboard or review delivery, focus moved, text edited, app
+  without accessibility): the original is copied to the clipboard; nothing
+  is typed anywhere.
+The in-place path uses AT-SPI `EditableText` and is **not yet verified on a
+real desktop** (unit-tested with fakes only).
+
+**Not built:** settings store/UI (mode is `TEXT_MODE` in `config.py`),
+false starts, editing commands, lists, paragraphs, snippets, styles,
+profiles, LLM stage, history.

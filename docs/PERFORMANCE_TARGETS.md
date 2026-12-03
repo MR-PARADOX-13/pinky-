@@ -19,7 +19,9 @@ so. No acceleration is claimed without a row here.
 | **Stop → text delivered**, 5 s utterance, base.en | ≤ 1.0 s | 0.67 s transcribe (+ delivery, not measured) | `BENCHMARKS.md` |
 | Real-time factor, base.en, CPU | ≤ 0.15 | 0.107 (LibriSpeech, en pinned) – 0.27 (long clips) | `BENCHMARKS.md` |
 | English WER, default model | ≤ 6 % on LibriSpeech test-clean | 5.27 % (base, en pinned) | `BENCHMARKS.md` |
-| Intelligence Engine, deterministic stages | ≤ 5 ms / 100 words | n/a (not built) | benchmark test (`INTELLIGENCE_ENGINE.md` §8) |
+| Intelligence Engine, light, 100 words | ≤ 5 ms | **3.3–3.9 ms** | `python -m benchmarks.text_engine`, 2026-12-03, median of 50, three runs |
+| Intelligence Engine, smart, 100 words | ≤ 5 ms | 4.4–5.2 ms (borderline) | same |
+| Intelligence Engine, 1,000 words | ≤ 20 ms | **28–46 ms — missed** | same; the guard's tokenising dominates. Next to optimise if it matters (a 1,000-word dictation is ~7 minutes of speech and seconds of recognition) |
 | Optional LLM stage | ≤ 1.5 s or fall back | n/a | timeout enforced |
 | Delivery reliability (portal paste lands exactly) | 100 % in supported apps | not measured | `TEXT_INSERTION_COMPATIBILITY.md` matrix |
 | Energy per dictated minute (battery) | measured and published | not measured | `upower` energy-rate on battery, 10 × 1-min dictations vs idle baseline |

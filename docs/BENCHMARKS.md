@@ -88,3 +88,15 @@ Reproduce:
 .venv/bin/python benchmarks/flow_latency.py base.en small.en      # models in the HF cache
 MODEL_DIR=/path/to/models/tiny.en .venv/bin/python benchmarks/flow_latency.py tiny.en
 ```
+
+## Intelligence Engine latency — 2026-12-03
+
+Command: `python -m benchmarks.text_engine` (median of 50 runs, 5 for 1,000 words, after a warm-up; each run gets different text so the guard's token cache cannot help). Default replacements and vocabulary, spoken punctuation on. Same laptop as above, on AC.
+
+| Mode | 20 words | 100 words | 1,000 words |
+|---|---|---|---|
+| raw | < 0.01 ms | < 0.01 ms | < 0.01 ms |
+| light | 1.0 ms | 3.3–3.9 ms | 28–37 ms |
+| smart | 1.1–1.4 ms | 4.4–5.2 ms | 40–46 ms |
+
+Ranges are three separate runs. Before two optimisations (a token cache in the guard, and skipping fuzzy-match targets whose `quick_ratio()` upper bound is below the threshold) light took 7.6–8.7 ms per 100 words. For comparison, the old fixed chain (replacements → fuzzy → `format_basic`) took 2.7 ms per 100 words before the fuzzy prefilter.

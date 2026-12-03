@@ -54,24 +54,24 @@ Priority: **P0** v1.0 release · **P1** v1.1 · **P2** later. Status is today's.
 | DEL-3 | Restore the previous clipboard | P0 | ✅ | |
 | DEL-4 | Skip password fields | P0 | 🟡 | GTK/Qt fields skipped; Chromium documented |
 | DEL-5 | Accurate delivery feedback | P0 | ✅ | Success shown only after `Delivered` |
-| DEL-6 | "Paste original instead" for the last dictation | P1 | ⬜ | One action replaces the formatted text with the raw transcript |
+| DEL-6 | "Paste original instead" for the last dictation | P1 | 🟡 CLI/D-Bus; in-place swap unverified on a real desktop | One action replaces the formatted text with the raw transcript |
 
 ### Text intelligence (TXT) — see [INTELLIGENCE_ENGINE.md](INTELLIGENCE_ENGINE.md)
 
 | ID | Requirement | Pri | Status | Acceptance |
 |---|---|---|---|---|
-| TXT-1 | Modes `raw`, `light`, `smart`; `light` = today's output | P1 | ⬜ | Existing formatter tests pass unchanged in `light` |
+| TXT-1 | Modes `raw`, `light`, `smart`; `light` = today's output | P1 | ✅ (config only, no UI) | Existing formatter tests pass unchanged in `light` |
 | TXT-2 | Punctuation and capitalisation | P0 | ✅ | |
 | TXT-3 | Filler removal (switch) | P1 | 🟠 built, hidden | Switch in Preferences; "like" as a verb never removed |
 | TXT-4 | Spoken punctuation (switch) | P1 | 🟠 built, hidden | Literal uses ("a comma-separated list") preserved |
-| TXT-5 | Self-corrections (Backtrack) | P1 | ⬜ | "at 2 actually 3" → "at 3"; "I actually like it" unchanged |
+| TXT-5 | Self-corrections (Backtrack) | P1 | 🟠 numbers only (smart mode) | "at 2 actually 3" → "at 3"; "I actually like it" unchanged |
 | TXT-6 | False-start removal | P1 | ⬜ | Restarted phrases collapsed; deliberate repetition of numbers kept |
 | TXT-7 | Lists and paragraphs | P1 | ⬜ | Spoken enumerations become lists |
 | TXT-8 | Personal dictionary: edit in app; suggestions learned from corrections, applied only after approval | P1 | 🟠 file only | |
 | TXT-9 | Snippets (voice trigger → stored text) | P1 | ⬜ | Exact trigger only; expansion protected from later stages |
 | TXT-10 | Writing styles per profile | P2 | ⬜ | Style never rewords; only casing, punctuation, contractions table |
 | TXT-11 | Optional local LLM cleanup | P2 | ⬜ | Off by default, localhost only, guarded, passes the evaluation gate |
-| TXT-12 | Meaning guard: numbers, negations, names, URLs, terms preserved | P1 | 🟠 protected spans only | Guard violations = 0 on the evaluation corpus |
+| TXT-12 | Meaning guard: numbers, negations, names, URLs, terms preserved | P1 | ✅ guard + rollback per stage | Guard violations = 0 on the evaluation corpus |
 
 ### App experience (APP)
 
@@ -112,11 +112,13 @@ Priority: **P0** v1.0 release · **P1** v1.1 · **P2** later. Status is today's.
 
 ### Performance (PERF) — targets in [PERFORMANCE_TARGETS.md](PERFORMANCE_TARGETS.md)
 
-## Open decisions
+## Decisions (proposed 2026-12-03 in the Stage 3A brief)
 
-1. **Licence** (PKG-1). Blocks release and any reuse of MIT code from other projects.
-2. **History** (APP-6). Changes `PRIVACY.md`'s "never saved to disk"; proposed opt-in with retention.
-3. **Push-to-talk route** (DIC-2): GlobalShortcuts portal (needs the manual portal test to pass) vs. evdev (rejected under P5).
+1. **Licence** (PKG-1): MIT, pending your confirmation that you may license the indicator artwork (see [LICENSE_REVIEW.md](LICENSE_REVIEW.md)). No LICENSE file added yet.
+2. **History** (APP-6): opt-in, off by default, 30-day retention when enabled. Not built; nothing is written today.
+3. **Push-to-talk** (DIC-2): the desktop GlobalShortcuts portal only; no elevated keyboard access.
+4. **Local LLM**: off by default, local only. Not built.
+5. **Default formatting mode**: light.
 
 ## Out of scope
 

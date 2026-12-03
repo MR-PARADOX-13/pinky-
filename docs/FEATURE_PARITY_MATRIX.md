@@ -32,13 +32,13 @@ Competitor columns are from their own README / official docs on the same date
 | **Text** | Auto punctuation and capitals | ✅ | ✔ | – | – | – | – |
 | | Spoken punctuation | 🟠 built, off, no UI | ✔ | – | ✔ | – | ✔ |
 | | Filler removal | 🟠 built, off, no UI | ✔ | – | – | – | – |
-| | Self-correction ("actually 3") | ⬜ | ✔ Backtrack | – | ~ "delete that" | – | – |
+| | Self-correction ("actually 3") | 🟠 numbers only, smart mode | ✔ Backtrack | – | ~ "delete that" | – | – |
 | | False-start removal | ⬜ | ~ (Light/Medium cleanup) | – | – | – | – |
 | | Lists and paragraphs | ⬜ | ✔ | – | – | – | – |
-| | Cleanup levels (raw / light / smart) | ⬜ | ✔ None/Light/Medium | – | – | – | – |
+| | Cleanup levels (raw / light / smart) | 🟠 built, set in `config.py`, no UI | ✔ None/Light/Medium | – | – | – | – |
 | | Writing styles per app | ⬜ | ✔ | – | – | – | – |
-| | Protected spans (URLs, code, numbers) | ✅ | – | – | – | – | – |
-| | Original transcript recoverable | ⬜ | – | – | – | – | – |
+| | Protected spans + meaning guard (numbers, negations, names, code) | ✅ | – | – | – | – | – |
+| | Original transcript recoverable | 🟡 `paste-original`, in-place swap unverified on desktop | – | – | – | – | – |
 | | Custom vocabulary (recognition bias) | ✅ | ✔ | – | ~ (remote engine) | ✔ | – |
 | | Replacements | ✅ (file) | – | – | – | – | ✔ |
 | | Dictionary learns from corrections | ⬜ | ✔ | – | – | – | – |
