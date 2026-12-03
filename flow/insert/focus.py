@@ -45,25 +45,43 @@ def focused():
     return _state["focused"]
 
 
-def replace_before_caret(target, expected: str, replacement: str) -> bool:
-    """Replaces `expected`, which must sit immediately before the caret of
-    `target`, with `replacement` - only if `target` still has focus and is
-    not a password field. The replacement is inserted before the old text
-    is deleted, so a failure can leave both but never loses either.
-    Returns False, touching nothing, whenever anything does not match."""
+def replace_before_caret(target, expected: str, replacement: str) -> str:
+    """Replaces `expected`, sitting immediately before the caret of `target`,
+    with `replacement`. Returns:
+
+    - "replaced": done and verified;
+    - "untouched": refused or rolled back; the field is as it was;
+    - "partial": the field changed but could not be verified - the caller
+      must tell the user to check it.
+
+    Refuses unless `target` still has focus, is not a password field, and
+    `expected` occurs exactly once in the field, ending at the caret.
+    AT-SPI offers no transaction: the steps below are re-verified, but text
+    typed between two of them can still interleave, which is why the caller
+    keeps this off by default (settings: paste_original_in_place).
+    """
     if target is None or _state["focused"] is not target or _state["password"]:
-        return False
+        return "untouched"
     try:
         text = target.get_text_iface()
         editable = target.get_editable_text_iface()
         if text is None or editable is None:
-            return False
+            return "untouched"
+        whole = text.get_text(0, text.get_character_count())
         caret = text.get_caret_offset()
         start = caret - len(expected)
-        if start < 0 or text.get_text(start, caret) != expected:
-            return False
+        if start < 0 or whole.count(expected) != 1 or whole[start:caret] != expected:
+            return "untouched"
         if not editable.insert_text(caret, replacement, len(replacement)):
-            return False
-        return bool(editable.delete_text(start, caret))
+            return "untouched"
+        inserted = text.get_text(caret, caret + len(replacement)) == replacement
+        if not inserted or text.get_text(start, caret) != expected:
+            # Something moved under us: undo our insert if it is where we put it.
+            if inserted and editable.delete_text(caret, caret + len(replacement)):
+                return "untouched"
+            return "partial"
+        if not editable.delete_text(start, caret):
+            return "partial"
+        return "replaced" if text.get_text(start, start + len(replacement)) == replacement else "partial"
     except Exception:
-        return False
+        return "partial"

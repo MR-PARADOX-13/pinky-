@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from flow.insert import focus
+from flow.settings import DEFAULTS, save
 from flow.text.model import Result
 
 try:
@@ -35,6 +36,9 @@ class FakeField:
     def get_editable_text_iface(self):
         return self if self.editable else None
 
+    def get_character_count(self):
+        return len(self.text)
+
     def get_caret_offset(self):
         return len(self.text)
 
@@ -61,11 +65,11 @@ def focused(monkeypatch):
 def test_replaces_only_the_verified_text_before_the_caret(focused):
     field = FakeField("Dear team, Meet at 3.")
     focused(field)
-    assert focus.replace_before_caret(field, "Meet at 3.", "meet at 2 actually 3")
+    assert focus.replace_before_caret(field, "Meet at 3.", "meet at 2 actually 3") == "replaced"
     assert field.text == "Dear team, meet at 2 actually 3"
 
 
-@pytest.mark.parametrize("setup", ["other_field", "edited", "password", "not_editable", "no_target"])
+@pytest.mark.parametrize("setup", ["other_field", "edited", "password", "not_editable", "no_target", "duplicate"])
 def test_refuses_and_touches_nothing_when_anything_differs(focused, setup):
     field = FakeField("Dear team, Meet at 3.", editable=setup != "not_editable")
     if setup == "other_field":
@@ -73,20 +77,48 @@ def test_refuses_and_touches_nothing_when_anything_differs(focused, setup):
     elif setup == "edited":
         field.text += " Thanks"
         focused(field)
+    elif setup == "duplicate":  # the same text earlier in the field: ambiguous
+        field.text = "Meet at 3. " + field.text
+        focused(field)
     else:
         focused(field, password=setup == "password")
     before = field.text
     target = None if setup == "no_target" else field
-    assert not focus.replace_before_caret(target, "Meet at 3.", "meet at 2 actually 3")
+    assert focus.replace_before_caret(target, "Meet at 3.", "meet at 2 actually 3") == "untouched"
     assert field.text == before
 
 
-def test_a_failed_delete_keeps_both_texts_rather_than_losing_one(focused):
+def test_a_failed_delete_is_reported_as_partial_and_loses_nothing(focused):
     field = FakeField("Meet at 3.")
     field.delete_text = Mock(return_value=False)
     focused(field)
-    assert not focus.replace_before_caret(field, "Meet at 3.", "meet at 2 actually 3")
+    assert focus.replace_before_caret(field, "Meet at 3.", "meet at 2 actually 3") == "partial"
     assert field.text == "Meet at 3.meet at 2 actually 3"
+
+
+def test_typing_between_steps_rolls_back_our_insert(focused):
+    """The user types while we work: the formatted text no longer sits
+    before our insertion point, so our insert is removed again."""
+    field = FakeField("Meet at 3.")
+    real_insert = field.insert_text
+
+    def insert_then_user_types(position, text, length):
+        real_insert(position, text, length)
+        field.text = "X" + field.text  # shifts everything by one character
+        return True
+
+    field.insert_text = insert_then_user_types
+    focused(field)
+    outcome = focus.replace_before_caret(field, "Meet at 3.", "meet at 2 actually 3")
+    assert outcome in ("untouched", "partial")
+    assert "Meet at 3." in field.text  # the user's view of the dictation is never deleted
+
+
+def test_an_exception_mid_way_is_partial(focused):
+    field = FakeField("Meet at 3.")
+    field.delete_text = Mock(side_effect=RuntimeError("app went away"))
+    focused(field)
+    assert focus.replace_before_caret(field, "Meet at 3.", "x") == "partial"
 
 
 # ---- service -----------------------------------------------------------------
@@ -118,21 +150,57 @@ def test_clipboard_delivery_copies_the_original():
     assert inserter.copy_to_clipboard.call_args_list[-1].args == ("meet at 2 actually 3",)
 
 
-@needs_dbus
-def test_typed_text_is_replaced_in_the_same_field(focused):
+def _typed(focused, settings=None):
     field = FakeField("")
     focused(field)
     inserter = _inserter()
     inserter.insert.side_effect = lambda text: field.insert_text(0, text, len(text))
+    if settings:
+        save({**DEFAULTS, **settings})
     service = _service("insert", inserter)
     _dictate(service, "meet at 2 actually 3", "Meet at 3.")
+    return field, inserter, service
+
+
+@needs_dbus
+def test_by_default_typed_text_is_left_alone_and_the_original_copied(focused):
+    field, inserter, service = _typed(focused)
+    assert service.PasteOriginal() == "clipboard"
+    assert field.text == "Meet at 3."
+    assert inserter.copy_to_clipboard.call_args_list[-1].args == ("meet at 2 actually 3",)
+
+
+@needs_dbus
+def test_in_place_replacement_when_enabled(focused):
+    field, _, service = _typed(focused, {"paste_original_in_place": True})
     assert service.PasteOriginal() == "replaced"
     assert field.text == "meet at 2 actually 3"
     assert service.PasteOriginal() == "unchanged"
 
 
 @needs_dbus
+def test_partial_in_place_result_copies_and_never_retries(focused, monkeypatch):
+    field, inserter, service = _typed(focused, {"paste_original_in_place": True})
+    attempts = []
+    monkeypatch.setattr(focus, "replace_before_caret", lambda *a: attempts.append(a) or "partial")
+    assert service.PasteOriginal() == "partial"
+    assert inserter.copy_to_clipboard.call_args_list[-1].args == ("meet at 2 actually 3",)
+    assert service.PasteOriginal() == "clipboard"
+    assert len(attempts) == 1
+
+
+@needs_dbus
+def test_keep_original_off_keeps_nothing():
+    save({**DEFAULTS, "keep_original": False})
+    service = _service("clipboard", _inserter())
+    _dictate(service, "um hi", "Hi.")
+    assert service._original is None
+    assert service.PasteOriginal() == "unavailable"
+
+
+@needs_dbus
 def test_after_focus_moves_it_only_copies_and_never_types(focused):
+    save({**DEFAULTS, "paste_original_in_place": True})
     field = FakeField("Meet at 3.")
     focused(field)
     inserter = _inserter()
@@ -226,7 +294,7 @@ def test_controller_keeps_raw_and_final():
 def test_engine_crash_still_delivers_the_raw_transcript():
     delivered = []
     controller = FlowController(on_transcript=delivered.append)
-    controller._engine = Mock(process=Mock(side_effect=RuntimeError("bug")))
+    controller.engine = Mock(return_value=Mock(process=Mock(side_effect=RuntimeError("bug"))))
     _run_controller(controller, " the the cat ")
     assert delivered == ["the the cat"]
     assert controller.state == State.INSERTING  # waiting for delivery, not stuck in PROCESSING

@@ -23,7 +23,7 @@ from dbus.service import Object, method, signal as dbus_signal
 from dbus.mainloop.glib import DBusGMainLoop, threads_init
 from gi.repository import GLib
 
-from config import HOTKEY_DEBOUNCE_SECONDS, HOTKEY_ENABLE_PORTAL, ORIGINAL_TRANSCRIPT_SECONDS
+from config import HOTKEY_DEBOUNCE_SECONDS, HOTKEY_ENABLE_PORTAL
 from core.permissions import PermissionManager
 from flow.commands import build_default_skills, match_skill, split_command
 from flow.controller import FlowController, State
@@ -172,16 +172,18 @@ class FlowService(Object):
 
     @method(INTERFACE, in_signature="", out_signature="s")
     def PasteOriginal(self) -> str:
-        """Swap the last dictation's formatted text for the raw transcript.
+        """Recover the last dictation's unformatted transcript.
 
-        - "replaced": typed text verified in the same, still-focused field
-          and replaced in place (AT-SPI).
-        - "clipboard": the raw transcript was copied instead - the text was
-          delivered by clipboard/review, or the in-place swap could not be
-          verified (focus moved, text edited, no accessibility support).
+        - "clipboard": the original was copied to the clipboard (the default
+          way, and the fallback whenever in-place replacement is off or
+          cannot be verified).
+        - "replaced": with the experimental paste_original_in_place setting,
+          the typed text was verified and replaced in the same focused field.
+        - "partial": the in-place attempt changed the field but could not be
+          verified; the original was also copied - check the field.
         - "unchanged": formatting changed nothing.
-        - "unavailable": nothing kept (expired, new dictation, busy) or the
-          copy failed.
+        - "unavailable": nothing kept (setting off, expired, new dictation,
+          busy) or the copy failed.
         Never types into whatever happens to be focused now.
         """
         last = self._original
@@ -189,29 +191,38 @@ class FlowService(Object):
             return "unavailable"
         if last["raw"] == last["final"]:
             return "unchanged"
-        if last["delivered"] == "inserted" and focus.replace_before_caret(last["target"], last["final"], last["raw"]):
-            last["final"] = last["raw"]
-            return "replaced"
+        outcome = "untouched"
+        if (last["delivered"] == "inserted" and last["final"] is not None
+                and self._controller.settings.current()["paste_original_in_place"]):
+            outcome = focus.replace_before_caret(last["target"], last["final"], last["raw"])
+            if outcome == "replaced":
+                last["final"] = last["raw"]
+                return "replaced"
         try:
             if self._inserter is None:
                 self._inserter = get_inserter()
-            return "clipboard" if self._inserter.copy_to_clipboard(last["raw"]) else "unavailable"
+            copied = self._inserter.copy_to_clipboard(last["raw"])
         except Exception as error:
             print(f"Paste original failed ({error})", file=sys.stderr)
-            return "unavailable"
+            copied = False
+        if outcome == "partial":
+            last["final"] = None  # never attempt in place again on an unknown field
+            return "partial"
+        return "clipboard" if copied else "unavailable"
 
     def _keep_original(self, final: str, delivered: str) -> None:
         result = self._controller.last_result
-        if result is None or result.final != final:
-            return
+        settings = self._controller.settings.current()
         self._forget_original()
+        if result is None or result.final != final or not settings["keep_original"]:
+            return
         self._original = {
             "raw": result.raw.strip(),
             "final": final,
             "delivered": delivered,
             "target": focus.focused() if delivered == "inserted" else None,
         }
-        self._original_timer = GLib.timeout_add_seconds(ORIGINAL_TRANSCRIPT_SECONDS, self._original_expired)
+        self._original_timer = GLib.timeout_add_seconds(settings["original_seconds"], self._original_expired)
 
     def _original_expired(self) -> bool:
         self._original_timer = None
