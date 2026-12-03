@@ -7,7 +7,9 @@ Scope: Pinky Flow only (`flow/`, `gnome-extension/`, `scripts/flow/`, `snap/`,
 
 This builds on [`RELEASE_PROGRESS.md`](RELEASE_PROGRESS.md) (the v1.0
 tracker) and [`IMPLEMENTATION_ROADMAP.md`](IMPLEMENTATION_ROADMAP.md) (the
-original phases). It does not repeat their detail.
+original phases). Related: [competitor analysis](COMPETITOR_ANALYSIS.md),
+[feature parity matrix](FEATURE_PARITY_MATRIX.md), [requirements](PRODUCT_REQUIREMENTS.md),
+[performance targets](PERFORMANCE_TARGETS.md), [Intelligence Engine design](INTELLIGENCE_ENGINE.md).
 
 **Status legend**
 
@@ -103,7 +105,8 @@ original phases). It does not repeat their detail.
 
 1. **Licence.** No LICENSE file; nothing can be released without one.
 2. **Dictation history.** It changes the privacy promise. Proposed: opt-in, off by default, local only, retention limit, one-click clear, never in logs.
-3. **Ollama (Step 7).** `ROADMAP.md` records Phase 9 (smart dictation via Ollama) as *rejected* on 2026-11-28 under principle #1 ("no network, no Ollama, no API key"). Step 7 asks to investigate it as optional. If you want that, it should be a separate opt-in component that Flow never needs, talking only to `localhost`, off by default, and `ROADMAP.md` should record the changed decision. Until you confirm, nothing is built.
+3. ~~Ollama~~ **Decided 2026-12-03** by the product brief: an optional local model stage is allowed — off by default, `localhost` only, guarded, and shipped only if it beats the deterministic pipeline on the evaluation corpus ([INTELLIGENCE_ENGINE.md](INTELLIGENCE_ENGINE.md) §7). Recorded in `ROADMAP.md`.
+4. **Push-to-talk route**: GlobalShortcuts portal (blocked on the manual portal test) — evdev is excluded because it needs the `input` group.
 
 ## 3. Milestones (in order)
 
@@ -121,29 +124,30 @@ Done here: uninstall script + sandbox install/uninstall test; real service crash
 - Snap build (`sudo` for snapcraft + LXD), install `--dangerous`, run checklist §3.
 - Choose a licence.
 
-### M1 — Settings foundation (next)
+### M1 — Intelligence Engine foundation (next)
 
-One user settings file (`~/.config/pinky/settings.json`, validated, with defaults = today's constants) read by the service, plus a Preferences page for what already exists but is hidden: microphone picker, filler removal, spoken punctuation, language. No new behaviour, only exposing tested code. Unblocks M2–M4.
+1. Engine skeleton, guard and `light` mode reproducing today's output exactly; raw transcript kept for "paste original" ([INTELLIGENCE_ENGINE.md](INTELLIGENCE_ENGINE.md) §12 step 1).
+2. Settings store (`~/.config/pinky/settings.json`, defaults = today's `config.py` constants) and Preferences switches for mode, fillers, spoken punctuation, microphone, language. Unblocks everything below.
 
-### M2 — Desktop experience
+### M2 — Smart dictation
 
-In order of value per effort: indicator settings page with a live preview (reuses the indicator artwork); personal dictionary editor (vocabulary + replacements); home dashboard (state, last result, quick mode switch); opt-in history (after decision 2); voice snippets (trigger phrase → stored text, delivered like dictation); local statistics (counts and latency only, no text).
+Backtrack, false starts, editing commands, lists, paragraphs, snippets — each with the evaluation corpus and zero guard violations. Then profiles per app and styles.
 
-### M3 — Intelligent dictation
+### M3 — App experience
 
-Configurable formatting presets; application profiles (per focused app: mode, formatting, snippets); vocabulary learning from your corrections in history (suggestions you approve, never silent); multilingual with a measured language picker; live preview (needs a streaming design — measure CPU cost first). Original transcript always kept beside the formatted one so any change can be undone.
+Dashboard, dictionary and snippet editors, opt-in history (after decision 2), indicator preferences with live preview (reusing the indicator artwork), privacy page, local statistics. Push-to-talk once the portal route is confirmed.
 
 ### M4 — Developer mode
 
-Spoken symbols ("open paren", "arrow"), identifier casing (camel/snake), Markdown structure, commit-message drafting template. Nothing executed from speech; any future command that could change the system goes through a GTK confirmation dialog first (the current fail-closed stub forbids adding one without it).
+Spoken symbols and identifier casing, Markdown, commit-message drafting, structured prompt templates; nothing executed from speech.
 
 ### M5 — Performance engineering
 
-Idle CPU/RAM and cold start of the service; battery drain per dictated minute (`upower` on battery); model load times. Intel Arc GPU (fix or document the OpenVINO GPU failure) and Lunar Lake NPU (needs the NPU userspace driver installed first). No acceleration claim without numbers in `BENCHMARKS.md`.
+Protocol and targets in [PERFORMANCE_TARGETS.md](PERFORMANCE_TARGETS.md): idle/cold-start/energy measurements, Parakeet and whisper.cpp-Vulkan evaluation, Intel GPU fix or report, NPU after the driver is installed, and same-machine comparisons with Handy, Vocalinux and Voxtype.
 
-### M6 — Optional local intelligence
+### M6 — Optional local LLM stage
 
-Only after decision 3.
+Behind the evaluation gate (§7 of the engine design).
 
 ## 4. Non-negotiables (checked every phase)
 
