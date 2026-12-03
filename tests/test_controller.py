@@ -341,3 +341,51 @@ def test_backend_is_always_loaded_offline():
         controller._load_backend()
     config = selector_class.return_value.select_and_load.call_args.kwargs["config"]
     assert config["local_files_only"] is True
+
+
+def _recording_controller(errors, transcripts=None):
+    controller = FlowController(on_error=errors.append)
+    capture = MagicMock()
+    controller._capture = capture
+    controller.state = State.RECORDING
+    return controller, capture
+
+
+def test_mic_disconnect_mid_recording_transcribes_what_was_captured():
+    from flow.audio.capture import AudioCapture
+
+    errors = []
+    controller, capture = _recording_controller(errors)
+    with patch.object(controller, "stop") as stop:
+        controller._auto_stopped(AudioCapture.DISCONNECTED, capture)
+    stop.assert_called_once()
+    assert "disconnected" in errors[0].lower()
+
+
+def test_auto_stop_from_a_stale_capture_is_ignored():
+    from flow.audio.capture import AudioCapture
+
+    errors = []
+    controller, _ = _recording_controller(errors)
+    with patch.object(controller, "stop") as stop:
+        controller._auto_stopped(AudioCapture.END_OF_SPEECH, MagicMock())  # an older recording
+        controller.state = State.IDLE
+        controller._auto_stopped(AudioCapture.END_OF_SPEECH, controller._capture)  # user already stopped
+    stop.assert_not_called()
+
+
+def test_start_wires_auto_stop_through_run_on_main():
+    scheduled = []
+    controller = FlowController(run_on_main=lambda fn, *args: scheduled.append((fn, args)))
+    with patch("flow.controller.AudioCapture") as capture_class:
+        assert controller.start()
+    on_auto_stop = capture_class.call_args.kwargs["on_auto_stop"]
+    on_auto_stop("end_of_speech")
+    fn, args = scheduled[0]
+    assert fn == controller._auto_stopped and args == ("end_of_speech", capture_class.return_value)
+
+
+def test_pauses_shorter_than_ten_seconds_do_not_end_a_recording():
+    from config import ENDPOINTING_SILENCE_AFTER_SPEECH
+
+    assert ENDPOINTING_SILENCE_AFTER_SPEECH is None or ENDPOINTING_SILENCE_AFTER_SPEECH >= 10

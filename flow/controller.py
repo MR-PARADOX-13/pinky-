@@ -61,17 +61,22 @@ class FlowController:
         on_state_changed: Optional[Callable] = None,
         on_error: Optional[Callable] = None,
         on_transcript: Optional[Callable] = None,
+        run_on_main: Optional[Callable] = None,
     ):
         """
         Args:
             on_state_changed: callback(old_state, new_state) for UI updates
             on_error: callback(error_msg) for error display
             on_transcript: callback(text) when transcription completes
+            run_on_main: run_on_main(fn, *args) schedules fn on the owner's
+                thread (the service passes GLib.idle_add); auto-stops come
+                from the capture watchdog thread. Default: call directly.
         """
         self.state = State.IDLE
         self.on_state_changed = on_state_changed or (lambda old, new: None)
         self.on_error = on_error or (lambda msg: None)
         self.on_transcript = on_transcript or (lambda text: None)
+        self._run_on_main = run_on_main or (lambda fn, *args: fn(*args))
 
         self._capture: Optional[AudioCapture] = None
         self._selector: Optional[STTSelector] = None
@@ -94,9 +99,8 @@ class FlowController:
 
         self._set_state(State.RECORDING)
 
-        # Create endpointer (manual stop, no silent auto-timeout)
         endpointer = Endpointer(
-            silence_seconds=ENDPOINTING_SILENCE_AFTER_SPEECH or 10.0,
+            silence_seconds=ENDPOINTING_SILENCE_AFTER_SPEECH or MAX_RECORDING_SECONDS,
             no_speech_seconds=NO_SPEECH_TIMEOUT,
         )
 
@@ -109,7 +113,9 @@ class FlowController:
                 blocksize=CHUNK_SIZE,
                 max_seconds=MAX_RECORDING_SECONDS,
                 endpointer=endpointer,
+                on_auto_stop=lambda reason: self._run_on_main(self._auto_stopped, reason, capture),
             )
+            capture = self._capture
             self._capture.start()
         except MicrophoneError as e:
             self.on_error(f"Mic error: {e}")
@@ -137,6 +143,21 @@ class FlowController:
         self._set_state(State.PROCESSING)
         self._transcribe(audio)
         return True
+
+    _AUTO_STOP_MESSAGES = {
+        AudioCapture.DISCONNECTED: "Microphone disconnected - transcribing what was recorded",
+        AudioCapture.MAX_DURATION: f"Reached the {MAX_RECORDING_SECONDS:.0f} s limit - transcribing",
+    }
+
+    def _auto_stopped(self, reason: str, capture) -> None:
+        """The mic closed on its own (pause, limit, unplugged): transcribe what
+        we have instead of sitting in RECORDING with a closed microphone."""
+        if self.state != State.RECORDING or self._capture is not capture:
+            return  # already stopped/cancelled by the user, or a newer recording
+        message = self._AUTO_STOP_MESSAGES.get(reason)
+        if message:
+            self.on_error(message)
+        self.stop()
 
     def cancel(self):
         """Discard recording and return to idle."""

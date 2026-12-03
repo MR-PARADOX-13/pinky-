@@ -87,6 +87,7 @@ class FlowService(Object):
             on_state_changed=self._on_state_changed,
             on_error=self._on_error,
             on_transcript=self._on_transcript,
+            run_on_main=GLib.idle_add,  # auto-stops arrive on the capture watchdog thread
         )
         self._state = State.IDLE
         self._inserter = None  # lazy: constructed on first auto-delivery transcript

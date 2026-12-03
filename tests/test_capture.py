@@ -304,3 +304,25 @@ def test_voice_listener_returns_none_for_silence(fake_stream, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda *args: time.sleep(0.3))
 
     assert VoiceListener().record() is None
+
+
+def test_auto_stop_is_reported_once_with_its_reason(fake_stream):
+    fake_stream["feed_blocks"] = 3
+    reasons = []
+    capture = make_capture(stall_seconds=0.1, on_auto_stop=reasons.append)
+    capture.start()
+    time.sleep(0.4)
+    assert reasons == [AudioCapture.DISCONNECTED]
+
+
+def test_user_stop_and_cancel_are_not_reported_as_auto_stops(fake_stream):
+    reasons = []
+    capture = make_capture(on_auto_stop=reasons.append)
+    capture.start()
+    time.sleep(0.05)
+    capture.stop()
+    capture.start()
+    time.sleep(0.05)
+    capture.cancel()
+    time.sleep(0.1)
+    assert reasons == []

@@ -45,10 +45,11 @@ VAD_THRESHOLD = 0.5
 # Padding kept around speech so first/last words aren't clipped.
 VAD_SPEECH_PAD_MS = 300
 
-# Controller endpointing: silence duration after speech detected before auto-stop.
-# Manual stop (hotkey) always takes precedence; this only matters if not using hotkey.
-# None = never auto-stop on silence (full manual control).
-ENDPOINTING_SILENCE_AFTER_SPEECH = 1.0
+# Seconds of silence after speech before recording stops by itself and
+# transcribes - a safety net for a forgotten stop, not the normal way to end.
+# Was 1.0: any thinking pause closed the mic while the UI still said
+# "Listening", and later speech was lost. None = only the 120 s limit.
+ENDPOINTING_SILENCE_AFTER_SPEECH = 10.0
 # Never timeout if user stays silent without speaking (full manual control).
 NO_SPEECH_TIMEOUT = None
 

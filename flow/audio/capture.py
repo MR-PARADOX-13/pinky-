@@ -73,6 +73,7 @@ class AudioCapture:
         stall_seconds=2.0,
         poll_seconds=0.1,
         endpointer=None,
+        on_auto_stop=None,
     ):
         # device: None = system default, an index, or a name substring (names survive replugging, indices don't).
         self.device = device
@@ -83,6 +84,9 @@ class AudioCapture:
         self.stall_seconds = stall_seconds
         self.poll_seconds = poll_seconds
         self.endpointer = endpointer
+        # Called with the stop reason (from the watchdog thread) whenever the
+        # mic closes on its own: max duration, disconnect, end/no speech.
+        self.on_auto_stop = on_auto_stop
 
         self.stop_reason = None
         self.overflows = 0
@@ -208,6 +212,13 @@ class AudioCapture:
 
     def _watch(self, stream):
 
+        reason = self._watch_until_closed(stream)
+        if reason is not None and self.on_auto_stop is not None:
+            self.on_auto_stop(reason)
+
+    def _watch_until_closed(self, stream):
+        """Returns the auto-stop reason, or None if stop()/cancel() closed it."""
+
         while True:
 
             time.sleep(self.poll_seconds)
@@ -215,20 +226,20 @@ class AudioCapture:
             with self._lock:
 
                 if self._stream is not stream:
-                    return
+                    return None
 
                 now = time.monotonic()
 
                 if now - self._started_at >= self.max_seconds:
                     self._close(self.MAX_DURATION)
-                    return
+                    return self.MAX_DURATION
 
                 if (
                     not stream.active
                     or now - self._last_chunk_at >= self.stall_seconds
                 ):
                     self._close(self.DISCONNECTED)
-                    return
+                    return self.DISCONNECTED
 
                 new_chunks = self._chunks[self._fed:]
                 self._fed += len(new_chunks)
@@ -246,7 +257,7 @@ class AudioCapture:
 
             with self._lock:
 
-                if self._stream is stream:
-                    self._close(verdict)
-
-                return
+                if self._stream is not stream:
+                    return None
+                self._close(verdict)
+                return verdict
