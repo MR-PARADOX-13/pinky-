@@ -27,9 +27,6 @@ from config import (
     VOCABULARY_PATH,
     REPLACEMENTS_PATH,
     FUZZY_MATCH_THRESHOLD,
-    ENABLE_FILLER_REMOVAL,
-    ENABLE_SPOKEN_PUNCTUATION,
-    TEXT_MODE,
 )
 
 from flow.audio.capture import AudioCapture, MicrophoneError
@@ -38,6 +35,7 @@ from flow.hardware import scan as scan_hardware
 from flow.stt.selector import STTSelector
 from flow.vocabulary import load_vocabulary, load_vocabulary_list
 from flow.replacements import load_replacements
+from flow.settings import SettingsStore
 from flow.text.engine import TextEngine
 from flow.text.model import Result
 from flow.models.manager import get_active_model_path
@@ -85,17 +83,27 @@ class FlowController:
         self._vocabulary_list = load_vocabulary_list(VOCABULARY_PATH)
         self._vocabulary = " ".join(self._vocabulary_list)
         self._replacements = load_replacements(REPLACEMENTS_PATH)
-        self._engine = TextEngine(
-            mode=TEXT_MODE,
-            replacements=self._replacements,
-            vocabulary=self._vocabulary_list,
-            fuzzy_threshold=FUZZY_MATCH_THRESHOLD,
-            remove_fillers=ENABLE_FILLER_REMOVAL,
-            spoken_punctuation=ENABLE_SPOKEN_PUNCTUATION,
-        )
+        self.settings = SettingsStore()
+        self._engine = None
+        self._engine_settings = None
         # The last dictation's raw and formatted text, in memory only, for
         # "paste original instead" (flow/service.py).
         self.last_result: Optional[Result] = None
+
+    def engine(self) -> TextEngine:
+        """The text engine for the current settings; rebuilt only when the
+        settings file changed, so Preferences apply on the next dictation."""
+        settings = self.settings.current()
+        if self._engine is None or settings is not self._engine_settings:
+            self._engine = TextEngine.from_settings(
+                settings,
+                replacements=self._replacements,
+                vocabulary=self._vocabulary_list,
+                fuzzy_threshold=FUZZY_MATCH_THRESHOLD,
+                language=WHISPER_LANGUAGE,
+            )
+            self._engine_settings = settings
+        return self._engine
 
     def _set_state(self, new_state: State):
         """Transition to new state and notify listeners."""
@@ -257,7 +265,7 @@ class FlowController:
                 self._selector = self._load_backend()
             raw = self._selector.backend.transcribe(audio)
             try:
-                self.last_result = self._engine.process(raw)
+                self.last_result = self.engine().process(raw)
             except Exception as error:  # never lose a dictation to formatting
                 print(f"Text engine failed ({type(error).__name__}); delivering the raw transcript")
                 self.last_result = Result(raw or "", (raw or "").strip(), "fallback")

@@ -94,6 +94,10 @@ ENABLE_SPOKEN_PUNCTUATION = False
 # (light + filler removal + explicit number corrections like "2 actually 3").
 TEXT_MODE = "light"
 
+# User preferences (flow/settings.py) override the constants above and below;
+# these remain the defaults. Written by the Preferences window.
+SETTINGS_PATH = Path.home() / ".config" / "pinky" / "settings.json"
+
 # "Paste original instead" keeps the last raw transcript in memory only, for
 # this long after delivery; it is dropped earlier when a new dictation starts.
 # Nothing is written to disk (there is no history yet).
