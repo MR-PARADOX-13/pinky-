@@ -1,37 +1,5 @@
-/* Claymorphic look: soft rounded square, outer shadow, faint inner
- * highlight for a "puffy" 3D feel. Square stays white in both themes;
- * only the shadow strength changes (a dark shadow is nearly invisible
- * against a dark desktop background, so dark mode gets a stronger,
- * cooler one). */
-
-.pinky-indicator {
-    background-color: white;
-    border-radius: 12px;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.8);
-}
-
-.pinky-indicator.pinky-dark-shadow {
-    box-shadow: 0 2px 14px rgba(0, 0, 0, 0.6), inset 0 1px 1px rgba(255, 255, 255, 0.8);
-}
-
-.pinky-dot {
-    border-radius: 6px;
-}
-
-/* Muted palette from docs/UI_UX_DESIGN_SCHEMA.md tokens (--success/--warning/--danger)
- * in place of the stock stoplight hex values - same 3 states, "restrained accent" per
- * the schema's own recording-state requirement. */
-.pinky-dot-recording {
-    background-color: #23864B;
-}
-
-.pinky-dot-processing {
-    background-color: #D99B42;
-}
-
-.pinky-dot-completed {
-    background-color: #E05252;
-}
+/* Delivery / error bubble next to the pinky-classic button (the button
+ * itself is image layers, see extension.js). */
 
 .pinky-bubble {
     background-color: white;

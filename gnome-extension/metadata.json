@@ -1,7 +1,7 @@
 {
     "uuid": "pinky-flow-indicator@pinky.local",
     "name": "Pinky Flow Indicator",
-    "description": "Claymorphic recording indicator for the Pinky Flow dictation engine (listens to the io.github.pinky.Flow D-Bus service).",
+    "description": "Animated push-button recording indicator for the Pinky Flow dictation engine (listens to the io.github.pinky.Flow D-Bus service).",
     "shell-version": ["50"],
-    "version": 1
+    "version": 2
 }
