@@ -80,6 +80,23 @@ button.pinky-secondary {
     border-radius: 16px;
 }
 
+.pinky-preview-input {
+    border-radius: 12px;
+}
+
+.pinky-preview-input textview,
+.pinky-preview-input textview text {
+    background: transparent;
+}
+
+.pinky-preview-output label {
+    font-size: 0.98rem;
+}
+
+.pinky-preview-output {
+    border-left: 3px solid @pinky_accent;
+}
+
 .pinky-transcript {
     padding: 14px 4px;
     color: @pinky_ink;

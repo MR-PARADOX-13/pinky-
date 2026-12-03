@@ -12,6 +12,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 
 from config import REPLACEMENTS_PATH, VOCABULARY_PATH
 from flow.hotkeys.status import read_status
+from flow.ui.formatting import FormattingPage, OriginalTranscriptGroup
 from flow.models.manager import (
     CATALOG,
     IncompleteDownloadError,
@@ -27,11 +28,14 @@ class FlowPreferences(Adw.PreferencesDialog):
     def __init__(self):
         super().__init__()
         self.set_title("Preferences")
+        self.formatting = FormattingPage(on_toast=self._toast)
+        self.add(self.formatting)
         self.add(self._general_page())
         self._models_group = None
         self._model_rows = {}
         self.add(self._models_page())
-        self.add(self._privacy_page())
+        self.privacy_page = self._privacy_page()
+        self.add(self.privacy_page)
 
     def _general_page(self) -> Adw.PreferencesPage:
         page = Adw.PreferencesPage(title="General", icon_name="preferences-system-symbolic")
@@ -157,7 +161,8 @@ class FlowPreferences(Adw.PreferencesDialog):
         facts = [
             ("Audio", "Kept in memory only while recording. Never written to disk."),
             ("Settings and vocabulary", f"Local files under {VOCABULARY_PATH.parent}"),
-            ("History", "Not recorded — no dictation or conversation log is kept."),
+            ("History", "Not recorded — no dictation log is kept. If history is added it will be "
+                        "off unless you turn it on."),
             ("Network", "Dictation itself is fully offline. The only network use is "
                         "model downloads you start yourself on the Models page - "
                         "nothing is fetched automatically."),
@@ -166,4 +171,9 @@ class FlowPreferences(Adw.PreferencesDialog):
         for title, subtitle in facts:
             group.add(Adw.ActionRow(title=title, subtitle=subtitle))
         page.add(group)
+        self.original = OriginalTranscriptGroup(on_toast=self._toast)
+        page.add(self.original)
         return page
+
+    def _toast(self, message: str) -> None:
+        self.add_toast(Adw.Toast(title=message))
