@@ -4,7 +4,7 @@
 
 ### Core (always needed)
 ```bash
-pip install -e .
+pip install -e ".[assistant]"   # Flow alone needs only: pip install -e .
 ```
 
 ### Optional: D-Bus service + hotkey integration

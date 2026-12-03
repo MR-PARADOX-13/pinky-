@@ -1,0 +1,3 @@
+# Built from source inside the snap (gnome extension SDK supplies the -dev libs).
+dbus-python==1.5.1
+PyGObject==3.58.1

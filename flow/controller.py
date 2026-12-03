@@ -172,6 +172,32 @@ class FlowController:
         self._set_state(State.IDLE)
         return True
 
+    def _load_backend(self) -> STTSelector:
+        """Never downloads: the service stays offline. Models are fetched
+        only by an explicit user action (first-run wizard, `pinky-flow
+        models download`); WHISPER_MODEL is used only if it is already in
+        the local Hugging Face cache."""
+        active_model_path = get_active_model_path()
+        model = str(active_model_path) if active_model_path else WHISPER_MODEL
+        selector = STTSelector(scan_hardware(), on_log=print)
+        try:
+            selector.select_and_load(
+                model,
+                config={
+                    "compute_type": WHISPER_COMPUTE_TYPE,
+                    "language": WHISPER_LANGUAGE,
+                    "beam_size": WHISPER_BEAM_SIZE,
+                    "hotwords": self._vocabulary,
+                    "local_files_only": True,
+                },
+            )
+        except Exception as error:
+            raise RuntimeError(
+                "no speech model installed - open Pinky Flow to choose one, "
+                "or run: pinky-flow models download base.en"
+            ) if active_model_path is None else error
+        return selector
+
     def _transcribe(self, audio: np.ndarray):
         """STT transcription (blocking). Lazily scans hardware and selects
         the best working backend on first use (see flow/stt/selector.py);
@@ -181,24 +207,9 @@ class FlowController:
         picked via the Model Manager (flow/models/manager.py, Phase 12)
         takes precedence over WHISPER_MODEL if one is active and actually
         downloaded; otherwise this is unchanged from before Phase 12."""
-        if self._selector is None:
-            active_model_path = get_active_model_path()
-            model = str(active_model_path) if active_model_path else WHISPER_MODEL
-
-            profile = scan_hardware()
-            self._selector = STTSelector(profile, on_log=print)
-            self._selector.select_and_load(
-                model,
-                config={
-                    "compute_type": WHISPER_COMPUTE_TYPE,
-                    "language": WHISPER_LANGUAGE,
-                    "beam_size": WHISPER_BEAM_SIZE,
-                    "hotwords": self._vocabulary,
-                    "local_files_only": active_model_path is not None,
-                },
-            )
-
         try:
+            if self._selector is None:
+                self._selector = self._load_backend()
             text = self._selector.backend.transcribe(audio)
             text = apply_replacements(text, self._replacements)
             if FUZZY_MATCH_THRESHOLD is not None:

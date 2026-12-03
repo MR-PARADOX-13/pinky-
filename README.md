@@ -109,7 +109,7 @@ skills/
 Create the virtualenv from a normal terminal, **not** from inside the VS Code snap. A snapped editor puts its own Python path into the venv, and that path disappears when the snap updates.
 
     uv venv --python 3.13 .venv
-    uv pip install --python .venv/bin/python -e ".[dev]"
+    uv pip install --python .venv/bin/python -e ".[assistant,dev]"
 
 Kokoro TTS also needs `espeak-ng` and the model in `models/kokoro-82m-int8-ov` (see `scripts/setup/setup_kokoro_intel.sh`).
 

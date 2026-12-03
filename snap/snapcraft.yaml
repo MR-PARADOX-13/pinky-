@@ -1,32 +1,72 @@
-name: pinky-ai
+name: pinky-ai  # unregistered; check availability with `snapcraft register` before any upload
 base: core24
-version: '3.0.0'
-summary: Offline-first voice dictation and assistant for Linux
+version: '1.0.0'
+summary: Private, offline voice dictation for Linux
 description: |
-  Pinky Flow provides offline voice dictation with local STT, deterministic
-  formatting, clipboard/insert/review output modes, and a GTK4/Libadwaita UI.
-grade: devel
+  Pinky Flow turns your voice into text in any app. Press a shortcut, speak,
+  press it again: the words appear where your cursor is, or on the clipboard.
+
+  Speech recognition runs entirely on your computer with Whisper models
+  (faster-whisper). No account, no API key, no cloud. Audio and transcripts
+  never leave your machine. The internet is only used when you choose to
+  download a speech model.
+
+  Designed for GNOME on Ubuntu. Other desktops may work with the clipboard
+  fallback.
+# license: <SPDX id>  # BLOCKER: the repo has no LICENSE file yet; the owner must choose one
+grade: devel  # switch to stable only after docs/release/RELEASE_CHECKLIST.md passes
 confinement: strict
+icon: assets/icons/icon-256.png
+
+slots:
+  # The service owns this well-known name; the CLI, UI, GNOME Shell extension
+  # and the gdbus custom shortcut talk to it.
+  pinky-flow-dbus:
+    interface: dbus
+    bus: session
+    name: io.github.pinky.Flow
+
+plugs:
+  pinky-flow-client:
+    interface: dbus
+    bus: session
+    name: io.github.pinky.Flow
 
 apps:
-  pinky-flow:
-    command: bin/pinky-flow
-    plugs: [desktop, desktop-legacy, wayland, x11, audio-record, audio-playback, network, home, gsettings]
   pinky-flow-service:
     command: bin/pinky-flow-service
     daemon: simple
-    install-mode: disable
-    plugs: [desktop, desktop-legacy, wayland, x11, audio-record, audio-playback, network, home, gsettings]
+    daemon-scope: user  # a system daemon can't reach the user's session bus or microphone
+    restart-condition: on-failure
+    extensions: [gnome]
+    slots: [pinky-flow-dbus]
+    # No network plug: the service never downloads anything.
+    plugs: [audio-record, desktop, wayland, x11]
+    environment: &env
+      PINKY_ASSETS_ROOT: $SNAP
+      OPENVINO_TELEMETRY_OPTOUT: "1"
+
+  pinky-flow:
+    command: bin/pinky-flow
+    extensions: [gnome]
+    # network: explicit model downloads; gsettings: `setup-hotkey` writes a GNOME custom shortcut.
+    plugs: [pinky-flow-client, audio-record, desktop, wayland, x11, network, gsettings, home]
+    environment: *env
+
   pinky-flow-ui:
     command: bin/pinky-flow-ui
-    plugs: [desktop, desktop-legacy, wayland, x11, audio-playback, network, home, gsettings]
+    # desktop entry: snap/gui/pinky-flow-ui.desktop
+    common-id: io.github.pinky.FlowUI
+    extensions: [gnome]
+    plugs: [pinky-flow-client, audio-record, desktop, wayland, x11, network, gsettings]
+    environment: *env
 
 parts:
   pinky:
     plugin: python
     source: .
-    python-packages:
-      - .
+    # Flow-only dependencies (pyproject `dependencies`); the assistant extras are not shipped.
+    python-requirements: [snap/requirements.txt]
     build-packages:
       - libdbus-1-dev
       - pkg-config
@@ -34,5 +74,15 @@ parts:
       - libgirepository-2.0-dev
     stage-packages:
       - libdbus-1-3
-      - gir1.2-adw-1
-      - gir1.2-gtk-4.0
+      - libportaudio2      # sounddevice
+      - wl-clipboard       # wl-copy / wl-paste
+      - xclip
+      - libnotify-bin      # notify-send
+      - gir1.2-atspi-2.0   # password-field detection
+
+  assets:
+    plugin: dump
+    source: assets
+    organize:
+      '*': assets/
+    stage: [assets/icons, assets/animation/animationref.mp4]

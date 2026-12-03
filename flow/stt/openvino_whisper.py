@@ -15,8 +15,12 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import openvino as ov
-import openvino_genai as ov_genai
+
+try:  # optional extra (pip install ".[openvino-stt]"); Flow must start without it
+    import openvino as ov
+    import openvino_genai as ov_genai
+except ImportError:
+    ov = ov_genai = None
 
 
 class OpenVINOWhisperSTT:
@@ -31,6 +35,8 @@ class OpenVINOWhisperSTT:
         cache_dir=None,
         hotwords=None,
     ):
+        if ov_genai is None:
+            raise ImportError("openvino-genai is not installed (pip install '.[openvino-stt]')")
         self.model_path = Path(model_path)
         self.language = language
         self.task = task

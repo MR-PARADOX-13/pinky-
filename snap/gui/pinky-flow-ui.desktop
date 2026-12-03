@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Pinky Flow
+Comment=Private, offline voice dictation
+Exec=pinky-ai.pinky-flow-ui
+Icon=${SNAP}/meta/gui/icon.png
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=dictation;speech;voice;transcribe;whisper;
+StartupWMClass=pinky-flow-ui

@@ -1,8 +1,10 @@
 """Resolve bundled UI assets (icons, animation) from source tree or install."""
 
+import os
 from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parents[2]
+# PINKY_ASSETS_ROOT: set by packaging (the snap puts assets/ under $SNAP).
+_ROOT = Path(os.environ.get("PINKY_ASSETS_ROOT") or Path(__file__).resolve().parents[2])
 
 
 def asset_path(*parts: str) -> Path | None:

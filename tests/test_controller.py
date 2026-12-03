@@ -316,3 +316,28 @@ def test_transcribe_scans_hardware_and_selects_backend_only_once():
 
             mock_scan.assert_called_once()
             mock_selector.select_and_load.assert_called_once()
+
+
+def test_model_load_failure_returns_to_idle_with_a_clear_error():
+    # Used to leave the state at PROCESSING forever, ignoring every later toggle.
+    errors = []
+    controller = FlowController(on_error=errors.append)
+    controller.state = State.PROCESSING
+    with patch("flow.controller.scan_hardware"), \
+         patch("flow.controller.get_active_model_path", return_value=None), \
+         patch("flow.controller.STTSelector") as selector_class:
+        selector_class.return_value.select_and_load.side_effect = RuntimeError("not cached")
+        assert controller._transcribe(np.zeros(16000, dtype=np.float32)) is None
+    assert controller.state == State.IDLE
+    assert "no speech model installed" in errors[0]
+    assert controller._selector is None  # retried after the user installs a model
+
+
+def test_backend_is_always_loaded_offline():
+    controller = FlowController()
+    with patch("flow.controller.scan_hardware"), \
+         patch("flow.controller.get_active_model_path", return_value=None), \
+         patch("flow.controller.STTSelector") as selector_class:
+        controller._load_backend()
+    config = selector_class.return_value.select_and_load.call_args.kwargs["config"]
+    assert config["local_files_only"] is True

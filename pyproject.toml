@@ -8,8 +8,14 @@ dependencies = [
     "numpy==2.5.2",
     "sounddevice==0.5.6",
     "faster-whisper==1.2.1",
-    "openvino==2026.4.1",
     "requests==2.34.2",
+]
+
+[project.optional-dependencies]
+# The Pinky chat assistant (main.py, core/, tools/, kokoro_intel/). Pinky Flow
+# (dictation) needs none of these, so the snap doesn't ship them.
+assistant = [
+    "openvino==2026.4.1",
     "ollama==0.6.2",
     "python-dotenv==1.2.3",
     "ddgs==9.16.0",
@@ -20,8 +26,6 @@ dependencies = [
     "feedparser==6.0.14",
     "opencv-python==5.0.0.93",
 ]
-
-[project.optional-dependencies]
 dev = ["pytest==9.1.1"]
 # Hardware scripts in tests/manual/.
 manual = ["soundfile==0.14.0", "openwakeword==0.4.0"]
@@ -35,7 +39,7 @@ dbus = ["dbus-python==1.5.1", "PyGObject==3.58.1"]
 # Optional OpenVINO GenAI STT backend (flow/stt/openvino_whisper.py).
 # Not the default: benchmarked slower than faster-whisper on Intel Arc iGPU
 # as of 2026-11-28 (GPU path doesn't work yet; see docs/BENCHMARKS.md).
-openvino-stt = ["openvino-genai==2026.4.1.0", "huggingface_hub==2.5.0"]
+openvino-stt = ["openvino==2026.4.1", "openvino-genai==2026.4.1.0", "huggingface_hub==2.5.0"]
 
 [project.scripts]
 pinky = "main:main"
