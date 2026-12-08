@@ -33,8 +33,8 @@ original phases). Related: [competitor analysis](COMPETITOR_ANALYSIS.md),
 | Offline speech recognition (faster-whisper CPU, int8) | ✅ | Default engine; `docs/BENCHMARKS.md` |
 | Engine registry + fallback (CUDA, OpenVINO CPU/GPU) | ✅ CPU · 🔴 OpenVINO GPU on Arc 140V | GPU path falls back to CPU (`docs/BENCHMARKS.md`). No NPU engine |
 | Automatic punctuation | ✅ | Whisper's own output, plus `flow/text/basic.py` sentence casing and end punctuation |
-| Spoken punctuation ("comma", "new line") | 🟠 | Implemented in `flow/text/basic.py`, **off** (`ENABLE_SPOKEN_PUNCTUATION = False` in `config.py`), no UI switch |
-| Filler-word removal | 🟠 | Implemented, **off** (`ENABLE_FILLER_REMOVAL = False`), no UI switch |
+| Spoken punctuation ("comma", "new line") | ✅ | Switch in Preferences → Formatting (`settings.json`), off by default (updated 2026-12-07) |
+| Filler-word removal | ✅ | Switch in Preferences → Formatting; always on in smart mode (updated 2026-12-07) |
 | Custom vocabulary + fuzzy correction | ✅ | `flow/vocabulary.py`, `vocabulary.txt`; edited as a text file only |
 | Replacement map | ✅ | `flow/replacements.py`, `replacements.txt`; text file only |
 | Languages | 🟠 | English pinned (`WHISPER_LANGUAGE = "en"`). Others only via `large-v3-turbo`; no language picker; Telugu accuracy unmeasured |
@@ -98,7 +98,7 @@ original phases). Related: [competitor analysis](COMPETITOR_ANALYSIS.md),
 | Settings are Python constants in `config.py` (filler removal, spoken punctuation, language, paste keys) | Every Step 3–4 feature needs a user-editable settings store first |
 | Flow and the assistant share one repo, `config.py` and `pyproject.toml` | Packaging and review cost; `config.py` mixes both |
 | `.venv/bin` tools other than Pinky's have stale shebangs after the repo move | Recreate the venv when convenient |
-| Untracked `assets/animation/pinky-flow-indicator.{gif,webp}` (5 MB, unused) | Delete or keep outside the repo |
+| Untracked `assets/animation/pinky-flow-indicator.{gif,webp}` (5 MB, unused; same sparkle mark as `animationref.mp4`, see `LICENSE_REVIEW.md`) | Owner: delete or keep outside the repo |
 | Phase docs (`PHASE14…`, `PHASE15…`) partly superseded by `RELEASE_PROGRESS.md` | Fold together at release |
 
 ## 2. Decisions needed from you

@@ -19,6 +19,8 @@ Pinky Flow is voice dictation for Linux that runs entirely on your computer. Pre
 - **Automatic typing with care.** Uses the desktop's own permission dialog, puts your clipboard text back afterwards, and skips password fields when the app reports them.
 - **Pick your model.** Five Whisper models from 75 MB to 1.6 GB, downloaded only when you ask.
 - **Better names.** Add your own vocabulary and corrections.
+- **Formatting you control.** Preferences → Formatting: Raw, Light (default) or Smart, with a live preview. Smart applies spoken corrections ("at 2 actually 3" → "at 3"), removes exact false starts and turns spoken lists into lists. A meaning guard undoes any step that would change numbers, negations, names or links.
+- **Paste original.** Changed your mind about the formatting? `pinky-flow paste-original` (or Preferences → Privacy) copies exactly what you said. The original is kept in memory only, for 2 minutes by default.
 - **Two safe voice commands.** "pinky command switch to review mode" and "pinky command switch to clipboard mode". Nothing else is ever executed from speech.
 - **Recording indicator** for GNOME Shell 50, and a GTK 4 / libadwaita window.
 - **First-run setup** that recommends a model for your hardware, checks the microphone and sets up the shortcut.

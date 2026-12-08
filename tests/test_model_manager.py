@@ -183,3 +183,17 @@ def test_import_model_rejects_incomplete_or_clashing_folders(tmp_path):
             manager.import_model(source)
         with pytest.raises(ValueError):
             manager.import_model(source, name="../escape")
+
+
+@pytest.mark.parametrize("name", ["", ".", "..", "../x", "a/b", "/abs"])
+def test_unsafe_model_names_never_touch_the_filesystem(tmp_path, name):
+    # Regression: `pinky-flow models delete ..` used to rmtree the folder above MODELS_DIR.
+    victim = manager.MODELS_DIR.parent / "keep.txt"
+    victim.parent.mkdir(parents=True, exist_ok=True)
+    victim.write_text("x")
+    with pytest.raises(ValueError):
+        manager.delete(name)
+    with pytest.raises(ValueError):
+        manager.set_active(name, path=tmp_path / "active.txt")
+    assert victim.exists() and manager.MODELS_DIR.parent.exists()
+    assert not manager.verify(name)

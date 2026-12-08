@@ -66,13 +66,23 @@ def list_catalog() -> dict:
     return dict(CATALOG)
 
 
+def _check_name(name: str) -> str:
+    # Names become paths under MODELS_DIR, and delete() rmtree's them.
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", name) or name in (".", ".."):
+        raise ValueError(f"invalid model name {name!r}")
+    return name
+
+
 def _model_dir(name: str) -> Path:
-    return MODELS_DIR / name
+    return MODELS_DIR / _check_name(name)
 
 
 def verify(name: str) -> bool:
     """True if every required file is present and non-empty."""
-    directory = _model_dir(name)
+    try:
+        directory = _model_dir(name)
+    except ValueError:
+        return False
     if not directory.is_dir():
         return False
     for filename in _REQUIRED_FILES:
@@ -178,9 +188,7 @@ def import_model(source: Path, name: Optional[str] = None) -> str:
         raise IncompleteDownloadError(
             f"{source} is not a faster-whisper model folder (missing: {', '.join(missing) or 'vocabulary.*'})"
         )
-    name = name or source.name
-    if not re.fullmatch(r"[A-Za-z0-9._-]+", name) or name in (".", ".."):
-        raise ValueError(f"invalid model name {name!r}")
+    name = _check_name(name or source.name)
     destination = _model_dir(name)
     if destination.exists():
         raise FileExistsError(f"a model named {name!r} already exists")
@@ -211,6 +219,7 @@ def set_active(name: Optional[str], path: Optional[Path] = None) -> None:
     if name is None:
         path.unlink(missing_ok=True)
         return
+    _check_name(name)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(name + "\n")
 

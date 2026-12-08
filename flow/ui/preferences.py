@@ -60,7 +60,7 @@ class FlowPreferences(Adw.PreferencesDialog):
         return page
 
     def _file_row(self, title: str, path) -> Adw.ActionRow:
-        row = Adw.ActionRow(title=title, subtitle=str(path))
+        row = Adw.ActionRow(title=title, subtitle=str(path), use_markup=False)
         button = Gtk.Button(icon_name="document-open-symbolic", tooltip_text=f"Open {title.lower()}")
         button.set_valign(Gtk.Align.CENTER)
         button.connect("clicked", lambda _b: self._open_file(path))
@@ -150,7 +150,7 @@ class FlowPreferences(Adw.PreferencesDialog):
 
     def _on_download_done(self, name: str, error) -> bool:
         if error:
-            toast = Adw.Toast(title=f"{name} download failed: {error}")
+            toast = Adw.Toast(title=f"{name} download failed: {error}", use_markup=False)
             self.add_toast(toast)
         self._refresh_models_group()
         return GLib.SOURCE_REMOVE
@@ -176,4 +176,4 @@ class FlowPreferences(Adw.PreferencesDialog):
         return page
 
     def _toast(self, message: str) -> None:
-        self.add_toast(Adw.Toast(title=message))
+        self.add_toast(Adw.Toast(title=message, use_markup=False))

@@ -40,6 +40,20 @@ the `pinky-classic` layers cut from them, have no recorded source or licence.
 Before MIT applies to them, confirm you created them or have the right to
 redistribute them under MIT (or list them under a separate licence).
 
+### Provenance findings, 2026-12-07 (needs the owner)
+
+These are observations from the files themselves, not conclusions:
+
+| File | Shipped? | Observation |
+|---|---|---|
+| `assets/animation/animationref.mp4` (1280×720, 10 s, 24 fps) | **Yes**: main window video, snap `assets` part | A four-point sparkle mark sits in the bottom-right corner of every frame. That mark is consistent with the visible watermark that AI image/video generators (for example Google's Gemini/Veo) add. No metadata names a tool or author (only generic MP4 brand tags) |
+| `assets/animation/reference/iconref.png` (2752×1536) | No, but it is the source of the app icons | The same sparkle mark in the bottom-right corner, no metadata |
+| `assets/icons/icon-*.png`, `pinky-flow.png`, `hicolor/*/io.github.pinky.FlowUI.png` | **Yes**: desktop file, snap `icon:`, store listing | Cut from `iconref.png`. The 256 px icon still has the sparkle mark (lower right) and about 13,800 semi-transparent paper-texture pixels, visible as a grey smear on dark backgrounds |
+| `assets/animation/pinky-flow-indicator.gif` / `.webp` (untracked) | No: no code, test or packaging refers to them | 180×101, 120 frames at 80 ms (9.6 s loop), same content as `animationref.mp4` downscaled, including the sparkle mark. 2.1 MB + 3.2 MB |
+| `assets/animation/reference/voice-button-states.gif` → `pinky-classic/*.png` (indicator layers) | **Yes**: GNOME Shell extension | No mark found in the corner of frame 0; origin still unrecorded |
+
+If the artwork was generated with an AI tool, the owner needs to check that tool's terms for redistribution, decide whether to keep a visible mark in shipped art, and know that copyright in purely AI-generated images is unsettled in several jurisdictions, so MIT may not meaningfully apply to them. This is an engineering note, not legal advice. Options, all needing the owner: confirm the source and record it here; regenerate or redraw the shipped icon and video without the mark; or drop the video from the main window and the snap.
+
 ## Not in scope
 
 The Pinky chat assistant extras (openvino, ollama, opencv, ...) are optional

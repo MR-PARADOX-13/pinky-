@@ -70,7 +70,7 @@ class FirstRunDialog(Adw.Dialog):
         _in_thread(firstrun.recommended_model, self._on_recommendation)
 
     def _toast(self, text: str) -> None:
-        self._toasts.add_toast(Adw.Toast(title=text, timeout=6))
+        self._toasts.add_toast(Adw.Toast(title=text, timeout=6, use_markup=False))
 
     # ---- 1. model ------------------------------------------------------
 
@@ -162,7 +162,8 @@ class FirstRunDialog(Adw.Dialog):
 
     def _microphone_group(self) -> Adw.PreferencesGroup:
         group = Adw.PreferencesGroup(title="2. Microphone")
-        row = Adw.ActionRow(title="Test your microphone", subtitle="Say a few words after clicking Test.")
+        row = Adw.ActionRow(title="Test your microphone", subtitle="Say a few words after clicking Test.",
+                             use_markup=False)  # device names and errors are not markup
         button = Gtk.Button(label="Test", valign=Gtk.Align.CENTER)
 
         def done(result):

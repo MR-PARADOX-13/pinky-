@@ -1,0 +1,36 @@
+# Exact versions of every Flow runtime dependency (transitive included), so two
+# builds of the same commit install the same code. All have cp312 wheels for
+# x86_64 and aarch64 (checked 2026-12-07). Regenerate when pyproject pins change.
+anyio==4.16.0
+av==19.0.2
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+click==8.5.1
+ctranslate2==4.9.1
+dbus-python==1.5.1
+faster-whisper==1.2.1
+filelock==4.3.1
+flatbuffers==25.12.19
+fsspec==2026.9.0
+h11==0.16.0
+hf-xet==1.8.0
+httpcore2==2.16.2
+httpx2==2.16.2
+huggingface-hub==2.5.0
+idna==3.20
+numpy==2.5.2
+onnxruntime==1.32.0
+packaging==26.4
+protobuf==7.36.2
+pycairo==1.29.2
+pycparser==3.12
+pygobject==3.58.1
+pyyaml==6.0.4
+requests==2.34.2
+sounddevice==0.5.6
+tokenizers==0.23.3
+tqdm==4.70.1
+truststore==0.10.5
+typing-extensions==4.16.0
+urllib3==2.8.0

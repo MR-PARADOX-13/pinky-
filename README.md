@@ -14,6 +14,10 @@ Built for GNOME on Ubuntu first. Other desktops are not tested yet.
 
 Details: [docs/PRIVACY.md](docs/PRIVACY.md).
 
+## Formatting
+
+Choose Raw, Light (default) or Smart in Preferences → Formatting; the preview shows the result before you dictate. Smart mode applies spoken corrections, removes exact false starts and formats spoken lists, and a meaning guard rolls back any step that would change numbers, negations, names or links. `pinky-flow paste-original` copies the unformatted transcript of your last dictation. Settings: [docs/CONFIGURATION.md](docs/CONFIGURATION.md); design: [docs/INTELLIGENCE_ENGINE.md](docs/INTELLIGENCE_ENGINE.md).
+
 ## Status: release candidate (1.0.0, unreleased)
 
 On the reference machine (ThinkPad E14 Gen 7, Ubuntu 26.04, GNOME 50 on Wayland), clipboard output, the window and the recording indicator are marked as passing in [docs/release/PHASE14_COMPATIBILITY_MATRIX.md](docs/release/PHASE14_COMPATIBILITY_MATRIX.md). Recording passes unit tests; its manual check is still pending. The automated test suite passes.

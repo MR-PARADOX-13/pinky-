@@ -209,3 +209,15 @@ def test_clipboard_copy_primary_sets_both_selections():
     with patch("subprocess.run") as run:
         assert inserter.copy_to_clipboard("x", primary=True)
     assert [c[0][0] for c in run.call_args_list] == [["wl-copy"], ["wl-copy", "--primary"]]
+
+
+def test_saved_token_is_private_from_creation(tmp_path):
+    import os, stat
+    path = tmp_path / "token"
+    old = os.umask(0o022)
+    try:
+        save_token("secret", path)
+    finally:
+        os.umask(old)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert load_token(path) == "secret"

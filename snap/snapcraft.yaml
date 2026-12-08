@@ -16,6 +16,11 @@ description: |
 # license: <SPDX id>  # BLOCKER: the repo has no LICENSE file yet; the owner must choose one
 grade: devel  # switch to stable only after docs/release/RELEASE_CHECKLIST.md passes
 confinement: strict
+# Each builds natively (build-on = build-for): run `snapcraft pack` on an amd64
+# host for amd64 and on an arm64 host for arm64 (docs/release/SNAP_BUILD.md).
+platforms:
+  amd64:
+  arm64:
 icon: assets/icons/icon-256.png
 
 slots:
@@ -67,6 +72,7 @@ parts:
     source: .
     # Flow-only dependencies (pyproject `dependencies`); the assistant extras are not shipped.
     python-requirements: [snap/requirements.txt]
+    python-constraints: [snap/constraints.txt]
     build-packages:
       - libdbus-1-dev
       - pkg-config

@@ -188,11 +188,18 @@ def _run_models_command(args) -> None:
         path = download(args.name, progress=progress)
         print(file=sys.stderr)
         print(f"Done: {path}")
-    elif command == "delete":
-        delete(args.name)
-        print(f"Deleted {args.name}")
-    elif command == "use":
-        set_active(args.name)
+    elif command in ("delete", "use"):
+        try:
+            if command == "delete":
+                delete(args.name)
+            else:
+                set_active(args.name)
+        except ValueError as error:
+            print(f"Error: {error}", file=sys.stderr)
+            sys.exit(2)
+        if command == "delete":
+            print(f"Deleted {args.name}")
+            return
         print(f"Active model: {args.name or '(cleared - using config.WHISPER_MODEL)'}")
 
 

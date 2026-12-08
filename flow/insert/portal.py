@@ -20,6 +20,7 @@ ahead of time. Without one, insert() returns False and the caller falls back
 to clipboard + notification.
 """
 
+import os
 import sys
 import threading
 import time
@@ -163,8 +164,11 @@ def save_token(token: Optional[str], path: Path = INSERT_TOKEN_PATH) -> None:
     if not token:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(token + "\n")
-    path.chmod(0o600)
+    # Created 0600 so the token (keyboard access without a dialog) is never briefly world-readable.
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        handle.write(token + "\n")
 
 
 class PortalInserter(Inserter):

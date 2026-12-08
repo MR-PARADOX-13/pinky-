@@ -2,6 +2,9 @@
 Description=Pinky Flow dictation engine (D-Bus service)
 After=graphical-session.target
 PartOf=graphical-session.target
+# Give up after 5 failed starts in a minute (a missing binary once looped 28,000 times).
+StartLimitIntervalSec=60
+StartLimitBurst=5
 
 [Service]
 Type=simple

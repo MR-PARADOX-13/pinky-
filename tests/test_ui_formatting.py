@@ -71,6 +71,23 @@ SCRIPT = textwrap.dedent(r'''
     # Paste original with no service running says so instead of failing
     group._on_paste(None)
     assert toasts[-1] == "Pinky Flow service is not running", toasts
+
+    # Regression: error text with '<' (requests' ConnectTimeout) rendered as a blank toast.
+    from gi.repository import Gtk
+    error = "ConnectTimeoutError(<HTTPSConnection(host='x', port=443) at 0x1>, 'timed out') & more"
+    prefs._on_download_done("base.en", error)
+    prefs.present()
+    for _ in range(50):
+        GLib.MainContext.default().iteration(False)
+    def labels(widget):
+        child = widget.get_first_child()
+        while child:
+            if isinstance(child, Gtk.Label):
+                yield child.get_text()
+            yield from labels(child)
+            child = child.get_next_sibling()
+    shown = list(labels(prefs))
+    assert any(error in text for text in shown), [t for t in shown if "failed" in t]
     print("UI OK")
 ''')
 

@@ -42,6 +42,10 @@ First release of Pinky Flow: private, offline voice dictation for GNOME on Ubunt
 
 ### Fixed
 
+- `pinky-flow models delete ..` (or `""`, `../x`) deleted the folder above the models directory. Model names are now validated everywhere a name becomes a path; `models use` validates too.
+- The automatic-typing permission token was written world-readable for a moment before `chmod 600`. It is now created private.
+- A model-download error containing `<` or `&` (for example a connection timeout) showed as an empty notification in Preferences and the first-run window. Notifications and file paths are now shown as plain text.
+- The systemd user unit restarted forever when its program was missing (it looped about 28,000 times on the reference machine after the repository moved). It now stops after 5 failed starts in a minute; single crashes still restart.
 - The recording indicator left two blank white rounded boxes in a screen corner whenever the extension was enabled, even with the service stopped. GNOME Shell re-shows fullscreen-tracked chrome on every overview or fullscreen change, which undid the extension's "hidden" state; the indicator now hides only its own children inside shell-managed wrappers. Covered by tests that run the extension in a real headless GNOME Shell.
 - The indicator never claims the text was typed before the service confirms it: success is shown only on `Delivered`, and clipboard fallback, review and commands each get their own feedback.
 - If the service stops or crashes mid-dictation, the indicator says "Pinky Flow stopped" and then disappears, instead of staying stuck on "Listening".

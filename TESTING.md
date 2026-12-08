@@ -193,6 +193,13 @@ Then press your hotkey to start recording!
 
 ---
 
+## Release checks (Pinky Flow 1.0)
+
+    .venv/bin/python scripts/release/preflight.py --network   # everything without hardware: tests, unit, desktop files, wheel, CVEs, arm64/amd64 wheels
+    .venv/bin/python scripts/release/manual_validation.py     # interactive: GNOME, microphone, hotkey, first run, app insertion, snap
+
+`--network` sends package names and versions to PyPI/OSV, nothing else. The manual script records only the verdicts you type, in `docs/release/validation/`. Snap builds: `docs/release/SNAP_BUILD.md`.
+
 ## Quick Start (Minimal Test)
 
 No D-Bus, no hotkeys, just test the core:

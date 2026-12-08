@@ -95,3 +95,10 @@ def test_purge_deletes_settings_and_models_only(sandbox):
     assert not (sandbox.home / ".config/pinky").exists()
     assert not (sandbox.home / ".local/share/pinky").exists()
     assert (sandbox.home / "keep-me.txt").exists()
+
+
+def test_service_unit_gives_up_on_a_crash_loop():
+    # Regression: a moved .venv made the unit restart every ~2 s for days.
+    unit = (ROOT / "packaging" / "pinky-flow.service").read_text()
+    assert "StartLimitIntervalSec=60" in unit and "StartLimitBurst=5" in unit
+    assert "Restart=on-failure" in unit  # single crashes still recover (PKG-4)
