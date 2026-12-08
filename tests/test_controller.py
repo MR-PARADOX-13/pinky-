@@ -405,3 +405,109 @@ def test_read_level_maps_dbfs_to_0_1_only_while_recording():
                               (1.0, 1.0), (1e-6, 0.0), (0.0, 0.0)):
             mock_capture.read_level.return_value = rms
             assert controller.read_level() == pytest.approx(expected, abs=1e-9)
+
+
+def _stopped_with_deferred_jobs(transcript="hello"):
+    """A controller whose background jobs are queued, not run, so a test can
+    act while a transcription is 'in flight'."""
+    jobs, delivered = [], []
+    controller = FlowController(
+        on_transcript=delivered.append,
+        run_in_background=lambda fn, *args: jobs.append((fn, args)),
+    )
+    audio = np.random.normal(0, 0.1, 16000).astype(np.float32)
+    with patch("flow.controller.AudioCapture") as capture_class:
+        capture_class.return_value.stop.return_value = audio
+        controller.start()
+        with patch("flow.controller.trim_silence", return_value=audio):
+            assert controller.stop() is True
+    assert controller.state == State.PROCESSING
+    return controller, jobs, delivered
+
+
+def _run(jobs, transcript="hello"):
+    with patch("flow.controller.scan_hardware"), \
+         patch("flow.controller.STTSelector") as selector_class:
+        _mock_selector(selector_class, transcript=transcript)
+        for fn, args in jobs:
+            fn(*args)
+
+
+def test_stop_returns_before_transcription_and_delivers_on_completion():
+    controller, jobs, delivered = _stopped_with_deferred_jobs()
+    assert [fn.__name__ for fn, _ in jobs] == ["_load_quietly", "_background_job"]
+    assert delivered == []  # Stop() did not block on the model
+    _run(jobs)
+    assert len(delivered) == 1 and "hello" in delivered[0].lower()
+    assert delivered == [controller.last_result.final]
+    assert controller.state == State.INSERTING
+
+
+def test_cancel_while_transcribing_drops_the_result():
+    """Regression: Cancel used to be impossible while transcribing (the
+    service was blocked in Stop()), so the text was typed anyway."""
+    controller, jobs, delivered = _stopped_with_deferred_jobs()
+    assert controller.cancel() is True
+    assert controller.state == State.IDLE
+    _run(jobs)  # the transcription finishes after the cancel
+    assert delivered == []
+    assert controller.state == State.IDLE
+    assert controller.last_result is None
+
+
+def test_a_cancelled_job_landing_late_cannot_hijack_a_newer_recording():
+    controller, jobs, delivered = _stopped_with_deferred_jobs()
+    controller.cancel()
+    with patch("flow.controller.AudioCapture"):
+        controller.start()  # user starts again before the old job lands
+    _run(jobs)
+    assert delivered == []
+    assert controller.state == State.RECORDING
+
+
+def test_service_runs_transcription_off_the_main_thread():
+    import threading
+    from flow.service import FlowService
+    from unittest.mock import Mock
+    service = FlowService.__new__(FlowService)
+    seen = []
+    with patch("flow.service.dbus.SessionBus"), patch("flow.service.dbus.service.BusName"), \
+         patch("flow.service.Object.__init__"):
+        service.__init__(bus=Mock())
+    service._controller._run_in_background(lambda: seen.append(threading.current_thread().name))
+    for thread in threading.enumerate():
+        if thread.name == "flow-transcribe":
+            thread.join(2)
+    assert seen == ["flow-transcribe"]
+
+
+def test_model_loads_while_the_user_speaks_when_running_in_background():
+    jobs = []
+    controller = FlowController(run_in_background=lambda fn, *args: jobs.append((fn, args)))
+    with patch("flow.controller.AudioCapture"):
+        controller.start()
+    assert [fn.__name__ for fn, _ in jobs] == ["_load_quietly"]
+    with patch("flow.controller.scan_hardware"), patch("flow.controller.STTSelector") as selector_class:
+        selector, _ = _mock_selector(selector_class)
+        jobs[0][0]()
+        jobs[0][0]()  # a second preload is a no-op
+        selector.select_and_load.assert_called_once()
+    assert controller._selector is selector
+
+
+def test_synchronous_controller_never_preloads():
+    controller = FlowController()
+    with patch("flow.controller.AudioCapture"), patch.object(controller, "_load_backend") as load:
+        controller.start()
+    load.assert_not_called()
+
+
+def test_failed_preload_is_retried_and_reported_by_the_transcription():
+    jobs, errors = [], []
+    controller = FlowController(on_error=errors.append,
+                                run_in_background=lambda fn, *args: jobs.append((fn, args)))
+    with patch("flow.controller.AudioCapture"):
+        controller.start()
+    with patch.object(controller, "_load_backend", side_effect=RuntimeError("no speech model installed")):
+        jobs[0][0]()
+    assert controller._selector is None and errors == []

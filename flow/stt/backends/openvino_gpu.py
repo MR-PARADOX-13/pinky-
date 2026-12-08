@@ -61,8 +61,15 @@ class OpenVINOGPUBackend(STTBackend):
             self._engine = None
             raise RuntimeError(reason)
 
-    def transcribe(self, audio, hotwords=None):
-        return self._engine.transcribe(audio, hotwords=hotwords)
+    def transcribe(self, audio, hotwords=None, language=None):
+        return self._engine.transcribe(audio, language=language, hotwords=hotwords)
+
+    def fingerprint(self):
+        try:
+            import openvino_genai
+            return f"openvino_genai {openvino_genai.__version__}"
+        except Exception:
+            return None
 
     def unload(self):
         self._engine = None

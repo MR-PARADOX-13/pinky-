@@ -53,8 +53,16 @@ class STTBackend:
         chain only works if failures surface at load() time."""
         raise NotImplementedError
 
-    def transcribe(self, audio, hotwords=None):
+    def transcribe(self, audio, hotwords=None, language=None):
+        """language: ISO code for this call, None = the loaded default.
+        English-only models ignore it."""
         raise NotImplementedError
+
+    def fingerprint(self):
+        """What a load failure depends on (e.g. a runtime version), so the
+        selector can skip a backend that already failed with the same
+        software. None = always retry."""
+        return None
 
     def unload(self):
         """Release the engine. Safe to call even if load() was never called."""

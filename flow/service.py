@@ -14,6 +14,7 @@ Usage:
 """
 
 import sys
+import threading
 import time
 import signal
 from typing import Optional
@@ -88,7 +89,9 @@ class FlowService(Object):
             on_state_changed=self._on_state_changed,
             on_error=self._on_error,
             on_transcript=self._on_transcript,
-            run_on_main=GLib.idle_add,  # auto-stops arrive on the capture watchdog thread
+            run_on_main=GLib.idle_add,  # auto-stops and results arrive from other threads
+            run_in_background=lambda fn, *args: threading.Thread(
+                target=fn, args=args, name="flow-transcribe", daemon=True).start(),
         )
         self._state = State.IDLE
         self._level_source = None

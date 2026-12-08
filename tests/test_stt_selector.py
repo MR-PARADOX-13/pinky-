@@ -135,3 +135,43 @@ def test_recommend_model_size_ignores_intel_gpu_the_default_engine_cannot_use():
 def test_recommend_model_size_base_default():
     profile = HardwareProfile(ram_total_gb=8, openvino_devices=["CPU"])
     assert recommend_model_size(profile) == "base.en"
+
+
+class VersionedFake(FakeBackend):
+    version = "1.0"
+
+    def fingerprint(self):
+        return f"runtime {self.version}"
+
+
+def test_a_failed_backend_is_skipped_on_the_next_start_until_its_runtime_changes(tmp_path):
+    memory = tmp_path / "failures.json"
+    gpu = VersionedFake("gpu", priority=100, fails=True)
+    cpu = FakeBackend("cpu", priority=1)
+    with patch("flow.stt.selector.BACKENDS", [lambda: gpu, lambda: cpu]):
+        assert STTSelector(_profile(), failures_path=memory).select_and_load("base.en").name == "cpu"
+        gpu.load = lambda *a: pytest.fail("a remembered failure must not be retried")
+        log = []
+        assert STTSelector(_profile(), on_log=log.append, failures_path=memory).select_and_load("base.en").name == "cpu"
+        assert any("skipped" in line for line in log)
+        gpu.version = "2.0"  # upgraded runtime: worth another try
+        del gpu.load
+        gpu._fails = False
+        assert STTSelector(_profile(), failures_path=memory).select_and_load("base.en").name == "gpu"
+
+
+def test_failures_are_not_remembered_without_a_path_or_fingerprint(tmp_path):
+    flaky = FakeBackend("flaky", priority=100, fails=True)  # no fingerprint
+    cpu = FakeBackend("cpu", priority=1)
+    memory = tmp_path / "failures.json"
+    with patch("flow.stt.selector.BACKENDS", [lambda: flaky, lambda: cpu]):
+        STTSelector(_profile(), failures_path=memory).select_and_load("base.en")
+    assert not memory.exists()
+
+
+def test_a_corrupt_failures_file_is_ignored(tmp_path):
+    memory = tmp_path / "failures.json"
+    memory.write_text("{not json")
+    cpu = FakeBackend("cpu", priority=1)
+    with patch("flow.stt.selector.BACKENDS", [lambda: cpu]):
+        assert STTSelector(_profile(), failures_path=memory).select_and_load("base.en").name == "cpu"

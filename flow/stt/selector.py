@@ -7,7 +7,16 @@ Never silent: every attempt (success or failure) is reported through
 on_log, so which backend + device actually ran is always visible.
 """
 
+import json
+import os
+from pathlib import Path
+
 from flow.stt.backends import BACKENDS
+
+
+def default_failures_path() -> Path:
+    base = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
+    return Path(base) / "pinky" / "stt-backend-failures.json"
 
 
 def recommend_model_size(profile):
@@ -33,10 +42,34 @@ class NoBackendAvailableError(RuntimeError):
 
 class STTSelector:
 
-    def __init__(self, profile, on_log=None):
+    def __init__(self, profile, on_log=None, failures_path=None):
         self.profile = profile
         self.on_log = on_log or (lambda msg: None)
         self.backend = None  # the currently loaded, working backend
+        # With a path, a backend that failed to load (and has a fingerprint,
+        # e.g. its runtime version) is skipped on later starts until the
+        # fingerprint changes. Measured: the broken OpenVINO GPU attempt cost
+        # 9.7 s of every service start on the reference Arc 140V.
+        self.failures_path = Path(failures_path) if failures_path else None
+
+    def _failures(self) -> dict:
+        try:
+            data = json.loads(self.failures_path.read_text())
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError, AttributeError):
+            return {}
+
+    def _remember_failure(self, backend) -> None:
+        fingerprint = backend.fingerprint()
+        if self.failures_path is None or fingerprint is None:
+            return
+        failures = self._failures()
+        failures[backend.name] = fingerprint
+        try:
+            self.failures_path.parent.mkdir(parents=True, exist_ok=True)
+            self.failures_path.write_text(json.dumps(failures))
+        except OSError:
+            pass  # only an optimisation
 
     def candidates(self):
         """Available backends, highest priority first. Each entry is
@@ -63,12 +96,19 @@ class STTSelector:
         config = dict(config or {})
         errors = []
 
+        known_failures = self._failures() if self.failures_path else {}
         for backend in self.candidates():
+            fingerprint = backend.fingerprint()
+            if fingerprint is not None and known_failures.get(backend.name) == fingerprint:
+                self.on_log(f"{backend.name}: skipped, it failed before with {fingerprint} "
+                            f"(delete {self.failures_path} to retry)")
+                continue
             try:
                 backend.load(model_size, config)
             except Exception as error:
                 errors.append(f"{backend.name}: {error}")
                 self.on_log(f"{backend.name} failed to load: {error}")
+                self._remember_failure(backend)
                 continue
 
             self.on_log(f"Selected {backend.name}, device_used={backend.device_used}")

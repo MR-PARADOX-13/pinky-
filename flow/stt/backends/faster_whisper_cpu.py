@@ -36,8 +36,8 @@ class FasterWhisperCPUBackend(STTBackend):
         )
         self._engine.transcribe(SMOKE_TEST_AUDIO)  # raises if genuinely broken
 
-    def transcribe(self, audio, hotwords=None):
-        return self._engine.transcribe(audio, hotwords=hotwords)
+    def transcribe(self, audio, hotwords=None, language=None):
+        return self._engine.transcribe(audio, language=language, hotwords=hotwords)
 
     def unload(self):
         self._engine = None

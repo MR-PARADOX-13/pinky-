@@ -7,6 +7,7 @@ Watchdog: 120s hard limit on recording (built into AudioCapture).
 Endpointer: manual stop (no auto-timeout on silence by default).
 """
 
+import threading
 from enum import Enum
 from typing import Optional, Callable
 
@@ -32,7 +33,7 @@ from config import (
 from flow.audio.capture import AudioCapture, MicrophoneError
 from flow.audio.vad import Endpointer, trim_silence
 from flow.hardware import scan as scan_hardware
-from flow.stt.selector import STTSelector
+from flow.stt.selector import STTSelector, default_failures_path
 from flow.vocabulary import load_vocabulary, load_vocabulary_list
 from flow.replacements import load_replacements
 from flow.settings import SettingsStore
@@ -62,6 +63,7 @@ class FlowController:
         on_error: Optional[Callable] = None,
         on_transcript: Optional[Callable] = None,
         run_on_main: Optional[Callable] = None,
+        run_in_background: Optional[Callable] = None,
     ):
         """
         Args:
@@ -71,12 +73,22 @@ class FlowController:
             run_on_main: run_on_main(fn, *args) schedules fn on the owner's
                 thread (the service passes GLib.idle_add); auto-stops come
                 from the capture watchdog thread. Default: call directly.
+            run_in_background: run_in_background(fn, *args) runs the slow
+                part (model load, STT, formatting) off the owner's thread,
+                so the service stays responsive and Cancel works while
+                transcribing. Default: call directly (synchronous).
         """
         self.state = State.IDLE
         self.on_state_changed = on_state_changed or (lambda old, new: None)
         self.on_error = on_error or (lambda msg: None)
         self.on_transcript = on_transcript or (lambda text: None)
         self._run_on_main = run_on_main or (lambda fn, *args: fn(*args))
+        self._run_in_background = run_in_background or (lambda fn, *args: fn(*args))
+        self._preload_model = run_in_background is not None  # only when it can't block the caller
+        # Each transcription gets a job number; Cancel (or a newer job) bumps
+        # it, so a result that arrives late is dropped instead of delivered.
+        self._job = 0
+        self._stt_lock = threading.Lock()  # one model load/transcription at a time
 
         self._capture: Optional[AudioCapture] = None
         self._selector: Optional[STTSelector] = None
@@ -143,7 +155,19 @@ class FlowController:
             self._set_state(State.IDLE)
             return False
 
+        if self._preload_model and self._selector is None:
+            # Load the model while the user speaks, not after they stop.
+            # Lazily, so an idle service holds no model in memory.
+            self._run_in_background(self._load_quietly)
         return True
+
+    def _load_quietly(self) -> None:
+        with self._stt_lock:
+            if self._selector is None:
+                try:
+                    self._selector = self._load_backend()
+                except Exception as error:  # reported by the transcription that needs it
+                    print(f"Model preload failed ({error})")
 
     def stop(self):
         """Finish recording and move to processing."""
@@ -162,8 +186,12 @@ class FlowController:
             return False
 
         self._set_state(State.PROCESSING)
-        self._transcribe(audio)
+        self._job += 1
+        self._run_in_background(self._background_job, self._job, audio)
         return True
+
+    def _background_job(self, job: int, audio: np.ndarray) -> None:
+        self._run_on_main(self._finish_job, job, *self._work(audio))
 
     _AUTO_STOP_MESSAGES = {
         AudioCapture.DISCONNECTED: "Microphone disconnected - transcribing what was recorded",
@@ -188,6 +216,7 @@ class FlowController:
         if self._capture:
             self._capture.cancel()
 
+        self._job += 1  # a transcription still running is discarded when it lands
         self._set_state(State.IDLE)
         return True
 
@@ -232,7 +261,7 @@ class FlowController:
         the local Hugging Face cache."""
         active_model_path = get_active_model_path()
         model = str(active_model_path) if active_model_path else WHISPER_MODEL
-        selector = STTSelector(scan_hardware(), on_log=print)
+        selector = STTSelector(scan_hardware(), on_log=print, failures_path=default_failures_path())
         try:
             selector.select_and_load(
                 model,
@@ -251,29 +280,39 @@ class FlowController:
             ) if active_model_path is None else error
         return selector
 
-    def _transcribe(self, audio: np.ndarray):
-        """STT transcription (blocking). Lazily scans hardware and selects
-        the best working backend on first use (see flow/stt/selector.py);
-        WHISPER_MODEL in config.py is the explicit, user-overridable model
-        size - recommend_model_size() is advisory only, surfaced by
-        `pinky-flow diagnose`, never applied automatically here. A model
-        picked via the Model Manager (flow/models/manager.py, Phase 12)
-        takes precedence over WHISPER_MODEL if one is active and actually
-        downloaded; otherwise this is unchanged from before Phase 12."""
-        try:
-            if self._selector is None:
-                self._selector = self._load_backend()
-            raw = self._selector.backend.transcribe(audio)
+    def _work(self, audio: np.ndarray):
+        """The slow part, safe on a worker thread: (Result, None) or
+        (None, error). Touches no state the main thread reads."""
+        with self._stt_lock:
             try:
-                self.last_result = self.engine().process(raw)
+                if self._selector is None:
+                    self._selector = self._load_backend()
+                raw = self._selector.backend.transcribe(audio)
+            except Exception as error:
+                return None, error
+            try:
+                return self.engine().process(raw), None
             except Exception as error:  # never lose a dictation to formatting
                 print(f"Text engine failed ({type(error).__name__}); delivering the raw transcript")
-                self.last_result = Result(raw or "", (raw or "").strip(), "fallback")
-            text = self.last_result.final
-            self._set_state(State.INSERTING)
-            self.on_transcript(text)
-            return text
-        except Exception as e:
-            self.on_error(f"Transcription error: {e}")
+                return Result(raw or "", (raw or "").strip(), "fallback"), None
+
+    def _finish_job(self, job: int, result: Optional[Result], error: Optional[Exception]):
+        """On the owner's thread: deliver, unless cancelled meanwhile."""
+        if job != self._job or self.state != State.PROCESSING:
+            return None  # cancelled while transcribing: nothing is delivered
+        if error is not None:
+            self.on_error(f"Transcription error: {error}")
             self._set_state(State.IDLE)
             return None
+        self.last_result = result
+        self._set_state(State.INSERTING)
+        self.on_transcript(result.final)
+        return result.final
+
+    def _transcribe(self, audio: np.ndarray):
+        """Synchronous transcription. Lazily scans hardware and selects
+        the best working backend on first use (see flow/stt/selector.py).
+        A model picked via the Model Manager takes precedence over
+        WHISPER_MODEL if it is active and downloaded."""
+        self._job += 1
+        return self._finish_job(self._job, *self._work(audio))
