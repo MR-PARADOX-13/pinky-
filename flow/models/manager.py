@@ -45,6 +45,13 @@ CATALOG = {
     "distil-small.en": CatalogEntry(332, "en", "MIT", repo="Systran/faster-distil-whisper-small.en",
                                     revision="ef77d90526ccd62cde3808ee70626a01e5cf83e4",
                                     sha256="1187de3982cdcf962a2fb8f797e429fb4651b875b18fe9ce50b58b52fc9072b7"),
+    # Multilingual (Hindi, Telugu, ... and English): needed for any language but English.
+    "base": CatalogEntry(145, "multilingual", "MIT", repo="Systran/faster-whisper-base",
+                         revision="ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
+                         sha256="d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9"),
+    "small": CatalogEntry(484, "multilingual", "MIT", repo="Systran/faster-whisper-small",
+                          revision="536b0662742c02347bc0e980a01041f333bce120",
+                          sha256="3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671"),
     "large-v3-turbo": CatalogEntry(1618, "multilingual", "MIT", repo="mobiuslabsgmbh/faster-whisper-large-v3-turbo",
                                    revision="0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
                                    sha256="e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da"),

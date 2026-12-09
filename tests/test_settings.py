@@ -100,3 +100,15 @@ def test_controller_applies_new_settings_without_restart(isolated_settings):
     os.utime(isolated_settings, ns=(2, 2))
     assert controller.engine().mode == "smart"
     assert controller.engine() is controller.engine()  # not rebuilt per call
+
+
+def test_language_and_microphone_settings_are_validated():
+    from flow.settings import validate
+    good = validate({"language": "te", "input_device": "USB Audio Mic"})
+    assert good.values["language"] == "te" and good.values["input_device"] == "USB Audio Mic"
+    assert good.problems == ()
+    bad = validate({"language": "klingon", "input_device": "x" * 300})
+    assert bad.values["language"] == "en" and bad.values["input_device"] == ""
+    assert len(bad.problems) == 2
+    assert validate({"input_device": "mic\n\x1b[31m"}).values["input_device"] == ""
+    assert validate({"input_device": 3}).values["input_device"] == ""

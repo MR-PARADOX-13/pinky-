@@ -12,6 +12,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 
 from config import REPLACEMENTS_PATH, VOCABULARY_PATH
 from flow.hotkeys.status import read_status
+from flow.ui.dictation import DictationGroup
 from flow.ui.formatting import FormattingPage, OriginalTranscriptGroup
 from flow.models.manager import (
     CATALOG,
@@ -39,6 +40,8 @@ class FlowPreferences(Adw.PreferencesDialog):
 
     def _general_page(self) -> Adw.PreferencesPage:
         page = Adw.PreferencesPage(title="General", icon_name="preferences-system-symbolic")
+        self.dictation = DictationGroup(on_toast=self._toast)
+        page.add(self.dictation)
 
         hotkey_group = Adw.PreferencesGroup(title="Hotkey")
         status = read_status()

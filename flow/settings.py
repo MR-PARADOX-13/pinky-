@@ -15,12 +15,14 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from flow.languages import LANGUAGES
 from config import (
     ENABLE_FILLER_REMOVAL,
     ENABLE_SPOKEN_PUNCTUATION,
     ORIGINAL_TRANSCRIPT_SECONDS,
     SETTINGS_PATH,
     TEXT_MODE,
+    WHISPER_LANGUAGE,
 )
 
 SCHEMA_VERSION = 1
@@ -36,9 +38,12 @@ DEFAULTS = {
     "keep_original": True,                        # in memory, for Paste original
     "original_seconds": ORIGINAL_TRANSCRIPT_SECONDS,
     "paste_original_in_place": False,             # experimental, see INTELLIGENCE_ENGINE.md
+    "language": WHISPER_LANGUAGE,                 # flow/languages.py; "auto" = detect
+    "input_device": "",                           # "" = system default; else a device name
 }
 
-_CHOICES = {"text_mode": ("raw", "light", "smart")}
+_CHOICES = {"text_mode": ("raw", "light", "smart"), "language": tuple(LANGUAGES)}
+_MAX_TEXT = 256  # free-text settings (device names)
 _RANGES = {"original_seconds": (10, 600)}
 
 
@@ -69,8 +74,10 @@ def validate(data) -> Loaded:
         elif isinstance(default, int):
             low, high = _RANGES[key]
             ok = isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
-        else:
+        elif key in _CHOICES:
             ok = value in _CHOICES[key]
+        else:
+            ok = isinstance(value, str) and len(value) <= _MAX_TEXT and value.isprintable()
         if ok:
             values[key] = value
         else:

@@ -80,7 +80,8 @@ class OpenVINOWhisperSTT:
     def _config(self, language, hotwords):
         config = self.pipeline.get_generation_config()
         if self.is_multilingual:
-            config.language = language or self.language
+            language = language or self.language
+            config.language = None if language == "auto" else language  # None = detect
             config.task = self.task
         config.num_beams = self.beam_size
         hotwords = hotwords if hotwords is not None else self.hotwords

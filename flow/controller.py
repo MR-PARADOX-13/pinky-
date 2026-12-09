@@ -30,7 +30,7 @@ from config import (
     FUZZY_MATCH_THRESHOLD,
 )
 
-from flow.audio.capture import AudioCapture, MicrophoneError
+from flow.audio.capture import AudioCapture, MicrophoneError, refresh_devices
 from flow.audio.vad import Endpointer, trim_silence
 from flow.hardware import scan as scan_hardware
 from flow.stt.selector import STTSelector, default_failures_path
@@ -112,7 +112,7 @@ class FlowController:
                 replacements=self._replacements,
                 vocabulary=self._vocabulary_list,
                 fuzzy_threshold=FUZZY_MATCH_THRESHOLD,
-                language=WHISPER_LANGUAGE,
+                language=settings["language"],
             )
             self._engine_settings = settings
         return self._engine
@@ -137,29 +137,44 @@ class FlowController:
             no_speech_seconds=NO_SPEECH_TIMEOUT,
         )
 
-        # Create capture with endpointer for auto-stop on speech end
+        chosen = self.settings.current()["input_device"] or INPUT_DEVICE
         try:
-            self._capture = AudioCapture(
-                device=INPUT_DEVICE,
-                sample_rate=SAMPLE_RATE,
-                channels=CHANNELS,
-                blocksize=CHUNK_SIZE,
-                max_seconds=MAX_RECORDING_SECONDS,
-                endpointer=endpointer,
-                on_auto_stop=lambda reason: self._run_on_main(self._auto_stopped, reason, capture),
-            )
-            capture = self._capture
-            self._capture.start()
-        except MicrophoneError as e:
-            self.on_error(f"Mic error: {e}")
-            self._set_state(State.IDLE)
-            return False
+            self._open_capture(chosen, endpointer)
+        except MicrophoneError as error:
+            if chosen is None:
+                self.on_error(f"Mic error: {error}")
+                self._set_state(State.IDLE)
+                return False
+            refresh_devices()  # it may have been plugged in after the service started
+            try:
+                self._open_capture(chosen, endpointer)
+            except MicrophoneError:
+                try:
+                    self._open_capture(None, endpointer)
+                except MicrophoneError as default_error:
+                    self.on_error(f"Mic error: {error}; the system default failed too: {default_error}")
+                    self._set_state(State.IDLE)
+                    return False
+                self.on_error(f"Microphone {chosen!r} is not connected - using the system default")
 
         if self._preload_model and self._selector is None:
             # Load the model while the user speaks, not after they stop.
             # Lazily, so an idle service holds no model in memory.
             self._run_in_background(self._load_quietly)
         return True
+
+    def _open_capture(self, device, endpointer) -> None:
+        capture = AudioCapture(
+            device=device,
+            sample_rate=SAMPLE_RATE,
+            channels=CHANNELS,
+            blocksize=CHUNK_SIZE,
+            max_seconds=MAX_RECORDING_SECONDS,
+            endpointer=endpointer,
+            on_auto_stop=lambda reason: self._run_on_main(self._auto_stopped, reason, capture),
+        )
+        self._capture = capture
+        capture.start()
 
     def _load_quietly(self) -> None:
         with self._stt_lock:
@@ -287,7 +302,8 @@ class FlowController:
             try:
                 if self._selector is None:
                     self._selector = self._load_backend()
-                raw = self._selector.backend.transcribe(audio)
+                language = self.settings.current()["language"]
+                raw = self._selector.backend.transcribe(audio, language=language)
             except Exception as error:
                 return None, error
             try:

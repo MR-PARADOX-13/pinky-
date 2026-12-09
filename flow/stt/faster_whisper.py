@@ -50,6 +50,8 @@ class FasterWhisperSTT:
             return ""
 
         language = language or self.language
+        if language == "auto":
+            language = None  # Whisper detects it
         hotwords = hotwords if hotwords is not None else self.hotwords
 
         segments, _info = self.model.transcribe(

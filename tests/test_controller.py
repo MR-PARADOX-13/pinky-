@@ -511,3 +511,78 @@ def test_failed_preload_is_retried_and_reported_by_the_transcription():
     with patch.object(controller, "_load_backend", side_effect=RuntimeError("no speech model installed")):
         jobs[0][0]()
     assert controller._selector is None and errors == []
+
+
+def test_dictation_uses_the_language_and_microphone_from_settings(tmp_path):
+    import json
+    from flow.settings import SettingsStore
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"version": 1, "language": "hi", "input_device": "USB Mic"}))
+    controller = FlowController()
+    controller.settings = SettingsStore(path)
+    with patch("flow.controller.AudioCapture") as capture_class:
+        controller.start()
+    assert capture_class.call_args.kwargs["device"] == "USB Mic"
+    with patch("flow.controller.scan_hardware"), patch("flow.controller.STTSelector") as selector_class:
+        _, backend = _mock_selector(selector_class, transcript="नमस्ते")
+        controller.state = State.PROCESSING
+        controller._transcribe(np.zeros(16000, dtype=np.float32))
+    assert backend.transcribe.call_args.kwargs["language"] == "hi"
+    assert controller.engine().context is not None
+    assert controller.last_result.final.startswith("नमस्ते")  # English rules never touch it
+
+
+def _controller_with_mic(tmp_path, device):
+    import json
+    from flow.settings import SettingsStore
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"version": 1, "input_device": device}))
+    errors = []
+    controller = FlowController(on_error=errors.append)
+    controller.settings = SettingsStore(path)
+    return controller, errors
+
+
+def _capture_class(openable):
+    """AudioCapture stand-in whose start() works only for devices in `openable`."""
+    opened = []
+
+    def make(device=None, **_kwargs):
+        capture = MagicMock()
+        def start():
+            if device not in openable:
+                raise MicrophoneError(f"no device {device}")
+            opened.append(device)
+        capture.start.side_effect = start
+        return capture
+    return make, opened
+
+
+def test_a_microphone_plugged_in_after_start_is_found_by_rescanning(tmp_path):
+    controller, errors = _controller_with_mic(tmp_path, "USB Mic")
+    openable = set()
+    make, opened = _capture_class(openable)
+    with patch("flow.controller.AudioCapture", side_effect=make), \
+         patch("flow.controller.refresh_devices", side_effect=lambda: openable.add("USB Mic")) as rescan:
+        assert controller.start() is True
+    rescan.assert_called_once()
+    assert opened == ["USB Mic"] and errors == []
+
+
+def test_an_unplugged_microphone_falls_back_to_the_default_and_says_so(tmp_path):
+    controller, errors = _controller_with_mic(tmp_path, "USB Mic")
+    make, opened = _capture_class({None})
+    with patch("flow.controller.AudioCapture", side_effect=make), patch("flow.controller.refresh_devices"):
+        assert controller.start() is True
+    assert opened == [None]
+    assert controller.state == State.RECORDING
+    assert errors == ["Microphone 'USB Mic' is not connected - using the system default"]
+
+
+def test_no_microphone_at_all_returns_to_idle_with_both_errors(tmp_path):
+    controller, errors = _controller_with_mic(tmp_path, "USB Mic")
+    make, _ = _capture_class(set())
+    with patch("flow.controller.AudioCapture", side_effect=make), patch("flow.controller.refresh_devices"):
+        assert controller.start() is False
+    assert controller.state == State.IDLE
+    assert "USB Mic" in errors[0] and "system default failed too" in errors[0]

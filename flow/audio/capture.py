@@ -15,6 +15,8 @@ it also closes when the speaker has finished, or never started.
 Audio captured before that is kept for stop().
 """
 
+import json
+import subprocess
 import threading
 import time
 
@@ -51,6 +53,45 @@ def list_input_devices():
         if device["max_input_channels"] > 0
         and not device["name"].endswith(".monitor")
     ]
+
+
+def refresh_devices() -> None:
+    """PortAudio lists devices once, at initialisation; re-scan so a
+    microphone plugged in since then can be opened. Call only while no
+    stream is open (sounddevice's private API, stable since 0.3)."""
+    try:
+        sd._terminate()
+        sd._initialize()
+    except Exception as error:
+        print(f"Could not re-scan audio devices ({error})")
+
+
+def _pipewire_sources() -> dict:
+    """node.name -> human description of each PipeWire microphone, or {}."""
+    try:
+        dump = subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=3, check=True).stdout
+        objects = json.loads(dump)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {}
+    sources = {}
+    for obj in objects if isinstance(objects, list) else []:
+        props = ((obj or {}).get("info") or {}).get("props") or {}
+        if props.get("media.class") == "Audio/Source" and props.get("node.name"):
+            sources[props["node.name"]] = props.get("node.description") or props["node.name"]
+    return sources
+
+
+def list_microphones(devices=None, sources=None):
+    """[(value to store, label to show)] for a microphone picker.
+
+    With PipeWire, the real microphones by their desktop names (stored by
+    node name, which survives replugging). Otherwise every PortAudio input.
+    """
+    devices = list_input_devices() if devices is None else devices
+    sources = _pipewire_sources() if sources is None else sources
+    names = list(dict.fromkeys(device["name"] for device in devices))
+    friendly = [(name, sources[name]) for name in names if name in sources]
+    return friendly or [(name, name) for name in names]
 
 
 class AudioCapture:

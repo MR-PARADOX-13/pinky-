@@ -59,3 +59,20 @@ def test_transcribe_handles_empty_and_silent_audio():
     assert stt.transcribe(None) == ""
     assert stt.transcribe(np.zeros(0, dtype=np.float32)) == ""
     assert stt.transcribe(np.zeros(32000, dtype=np.float32)) == ""
+
+
+def test_language_auto_lets_whisper_detect_and_a_code_is_forced():
+    from unittest.mock import MagicMock, patch
+    from flow.stt.faster_whisper import FasterWhisperSTT
+    with patch("flow.stt.faster_whisper.WhisperModel") as model_class:
+        model = model_class.return_value
+        model.model.is_multilingual = True
+        model.transcribe.return_value = ([], None)
+        stt = FasterWhisperSTT("base", language="en")
+        audio = np.ones(1600, dtype=np.float32)
+        for setting, expected in (("auto", None), ("te", "te"), (None, "en")):
+            stt.transcribe(audio, language=setting)
+            assert model.transcribe.call_args.kwargs["language"] == expected
+        model.model.is_multilingual = False  # .en models never get a language
+        stt.transcribe(audio, language="hi")
+        assert model.transcribe.call_args.kwargs["language"] is None

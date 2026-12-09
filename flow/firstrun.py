@@ -13,6 +13,8 @@ TRADEOFFS = {
     "base.en": "Fast with good accuracy. A safe default.",
     "distil-small.en": "Close to small.en accuracy, quicker.",
     "small.en": "More accurate, slower. Best with 16 GB RAM or more.",
+    "base": "For languages other than English. Fast; low accuracy outside English.",
+    "small": "For languages other than English. Better accuracy, slower.",
     "large-v3-turbo": "Most accurate and multilingual, slowest. Needs a fast computer.",
 }
 
