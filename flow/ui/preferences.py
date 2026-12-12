@@ -10,7 +10,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk
 
-from config import REPLACEMENTS_PATH, VOCABULARY_PATH
+from config import REPLACEMENTS_PATH, SNIPPETS_PATH, VOCABULARY_PATH
 from flow.hotkeys.status import read_status
 from flow.ui.dictation import DictationGroup
 from flow.ui.formatting import FormattingPage, OriginalTranscriptGroup
@@ -23,6 +23,13 @@ from flow.models.manager import (
     is_downloaded,
     set_active,
 )
+
+
+SNIPPETS_TEMPLATE = """# Snippets: say the trigger on its own, get the text.
+# One per line: trigger => text     (\\n = line break)
+# Fires only when the whole dictation is the trigger.
+# my address => 12 Example Road\\nYour City
+"""
 
 
 class FlowPreferences(Adw.PreferencesDialog):
@@ -58,22 +65,24 @@ class FlowPreferences(Adw.PreferencesDialog):
         )
         files_group.add(self._file_row("Vocabulary", VOCABULARY_PATH))
         files_group.add(self._file_row("Replacements", REPLACEMENTS_PATH))
+        files_group.add(self._file_row("Snippets", SNIPPETS_PATH, template=SNIPPETS_TEMPLATE))
         page.add(files_group)
 
         return page
 
-    def _file_row(self, title: str, path) -> Adw.ActionRow:
+    def _file_row(self, title: str, path, template: str = "") -> Adw.ActionRow:
         row = Adw.ActionRow(title=title, subtitle=str(path), use_markup=False)
         button = Gtk.Button(icon_name="document-open-symbolic", tooltip_text=f"Open {title.lower()}")
         button.set_valign(Gtk.Align.CENTER)
-        button.connect("clicked", lambda _b: self._open_file(path))
+        button.connect("clicked", lambda _b: self._open_file(path, template))
         row.add_suffix(button)
         return row
 
     @staticmethod
-    def _open_file(path) -> None:
+    def _open_file(path, template: str = "") -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.touch(exist_ok=True)
+        if not path.exists():
+            path.write_text(template)
         Gio.AppInfo.launch_default_for_uri(path.as_uri(), None)
 
     def _models_page(self) -> Adw.PreferencesPage:

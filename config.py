@@ -72,6 +72,7 @@ VOCABULARY_PATH = Path.home() / ".config" / "pinky" / "vocabulary.txt"
 # User-editable: "wrong => right" per line, applied after transcription.
 # Case-aware, whole-word only. Created with sensible defaults if missing.
 REPLACEMENTS_PATH = Path.home() / ".config" / "pinky" / "replacements.txt"
+SNIPPETS_PATH = Path.home() / ".config" / "pinky" / "snippets.txt"  # flow/snippets.py
 
 # Catches NEW mis-hearings of single-word vocabulary.txt terms that
 # replacements.txt hasn't seen yet (e.g. "Santosh" misheard a 4th different

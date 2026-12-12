@@ -27,6 +27,7 @@ from config import (
     WHISPER_BEAM_SIZE,
     VOCABULARY_PATH,
     REPLACEMENTS_PATH,
+    SNIPPETS_PATH,
     FUZZY_MATCH_THRESHOLD,
 )
 
@@ -36,6 +37,7 @@ from flow.hardware import scan as scan_hardware
 from flow.stt.selector import STTSelector, default_failures_path
 from flow.vocabulary import load_vocabulary, load_vocabulary_list
 from flow.replacements import load_replacements
+from flow.snippets import load_snippets
 from flow.settings import SettingsStore
 from flow.text.engine import TextEngine
 from flow.text.model import Result
@@ -92,9 +94,7 @@ class FlowController:
 
         self._capture: Optional[AudioCapture] = None
         self._selector: Optional[STTSelector] = None
-        self._vocabulary_list = load_vocabulary_list(VOCABULARY_PATH)
-        self._vocabulary = " ".join(self._vocabulary_list)
-        self._replacements = load_replacements(REPLACEMENTS_PATH)
+        self._load_word_files()
         self.settings = SettingsStore()
         self._engine = None
         self._engine_settings = None
@@ -102,17 +102,39 @@ class FlowController:
         # "paste original instead" (flow/service.py).
         self.last_result: Optional[Result] = None
 
+    @staticmethod
+    def _files_stamp():
+        stamps = []
+        for path in (VOCABULARY_PATH, REPLACEMENTS_PATH, SNIPPETS_PATH):
+            try:
+                stat = path.stat()
+                stamps.append((stat.st_mtime_ns, stat.st_size))
+            except OSError:
+                stamps.append(None)
+        return tuple(stamps)
+
+    def _load_word_files(self) -> None:
+        self._files = self._files_stamp()
+        self._vocabulary_list = load_vocabulary_list(VOCABULARY_PATH)
+        self._vocabulary = " ".join(self._vocabulary_list)
+        self._replacements = load_replacements(REPLACEMENTS_PATH)
+        self._snippets = load_snippets(SNIPPETS_PATH)
+
     def engine(self) -> TextEngine:
-        """The text engine for the current settings; rebuilt only when the
-        settings file changed, so Preferences apply on the next dictation."""
+        """The text engine for the current settings and word files; rebuilt
+        only when one of them changed, so edits apply on the next dictation."""
         settings = self.settings.current()
-        if self._engine is None or settings is not self._engine_settings:
+        files_changed = self._files_stamp() != self._files
+        if files_changed:
+            self._load_word_files()
+        if self._engine is None or files_changed or settings is not self._engine_settings:
             self._engine = TextEngine.from_settings(
                 settings,
                 replacements=self._replacements,
                 vocabulary=self._vocabulary_list,
                 fuzzy_threshold=FUZZY_MATCH_THRESHOLD,
                 language=settings["language"],
+                snippets=self._snippets,
             )
             self._engine_settings = settings
         return self._engine
@@ -300,14 +322,22 @@ class FlowController:
         (None, error). Touches no state the main thread reads."""
         with self._stt_lock:
             try:
+                engine = self.engine()  # also re-reads edited word files
+            except Exception as error:
+                print(f"Text engine unavailable ({type(error).__name__})")
+                engine = None
+            try:
                 if self._selector is None:
                     self._selector = self._load_backend()
                 language = self.settings.current()["language"]
-                raw = self._selector.backend.transcribe(audio, language=language)
+                raw = self._selector.backend.transcribe(audio, language=language,
+                                                        hotwords=self._vocabulary)
             except Exception as error:
                 return None, error
             try:
-                return self.engine().process(raw), None
+                if engine is None:
+                    raise RuntimeError("no text engine")
+                return engine.process(raw), None
             except Exception as error:  # never lose a dictation to formatting
                 print(f"Text engine failed ({type(error).__name__}); delivering the raw transcript")
                 return Result(raw or "", (raw or "").strip(), "fallback"), None

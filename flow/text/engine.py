@@ -24,7 +24,7 @@ import re
 from time import perf_counter
 
 from flow.text.guard import check
-from flow.text.model import Context, Result, StageResult
+from flow.text.model import Context, Edit, Result, StageResult
 from flow.text.stages import STAGES
 
 MODES = ("raw", "light", "smart")
@@ -53,10 +53,12 @@ class TextEngine:
         lists: bool = True,
         protect_terms: bool = True,
         language: str = "en",
+        snippets: dict = None,
     ):
         if mode not in MODES:
             raise ValueError(f"unknown text mode {mode!r}; expected one of {MODES}")
         self.mode = mode
+        self.snippets = dict(snippets or {}) if mode != "raw" else {}  # normalized trigger -> text
         terms = [v for v in vocabulary if v.strip()]
         term_pattern = None
         if protect_terms and terms:
@@ -102,7 +104,7 @@ class TextEngine:
 
     @classmethod
     def from_settings(cls, settings: dict, **kwargs) -> "TextEngine":
-        """kwargs: replacements, vocabulary, fuzzy_threshold, language."""
+        """kwargs: replacements, vocabulary, fuzzy_threshold, language, snippets."""
         return cls(
             mode=settings["text_mode"],
             remove_fillers=settings["remove_fillers"],
@@ -115,6 +117,13 @@ class TextEngine:
         )
     def process(self, raw: str) -> Result:
         text = raw or ""
+        if self.snippets:
+            from flow.snippets import normalize
+            expansion = self.snippets.get(normalize(text))
+            if expansion is not None:  # the whole dictation was a trigger
+                edit = Edit("snippet", text, expansion, 0)
+                return Result(text, expansion, self.mode,
+                              (StageResult("snippets", text, expansion, (edit,), 0.0, "applied"),))
         results = []
         stages = self.stages
         if not _mostly_latin(text):

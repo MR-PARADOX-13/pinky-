@@ -35,6 +35,8 @@ restart needed.
 | `keep_original` | `true` | Keep the last dictation's original transcript in memory for "Paste original". |
 | `original_seconds` | `120` | Forget it after this many seconds (10–600). Also forgotten when a new dictation starts. |
 | `paste_original_in_place` | `false` | Experimental: replace typed text in the same field instead of copying the original. See below. |
+| `language` | `"en"` | Language you dictate in: `en`, `auto` (detect; unreliable on short clips) or a code from `flow/languages.py` (`hi`, `te`, ...). Transcribes, never translates. Anything but English needs a multilingual model (`base`, `small`, `large-v3-turbo`) and is untested. Preferences → General. |
+| `input_device` | `""` | Microphone, by PipeWire node name (`""` = system default). If it isn't connected, Pinky Flow re-scans, then uses the default and says so. Preferences → General. `PINKY_INPUT_DEVICE` is used when this is empty. |
 
 **Invalid values** fall back to their default, one key at a time; the service
 log names the problem. **An unreadable file** (not JSON) is renamed to
@@ -61,9 +63,12 @@ English, and are skipped for text that is mostly in a non-Latin script.
 
 ## Other files
 
+Edits to these files apply on the next dictation; no restart needed.
+
 | File | What |
 |---|---|
 | `~/.config/pinky/vocabulary.txt` | Names and terms to recognise (and protect). |
+| `~/.config/pinky/snippets.txt` | `trigger => text` (`\n` = line break). Fires only when the whole dictation is the trigger; the text is delivered exactly as stored. Not in `raw` mode. |
 | `~/.config/pinky/replacements.txt` | `wrong -> right` fixes applied to every transcript. |
 | `~/.config/pinky/flow-mode.txt` | Output mode: clipboard, insert or review. |
 | `~/.config/pinky/indicator.json` | Recording indicator; see [INSTALL.md](INSTALL.md). |
